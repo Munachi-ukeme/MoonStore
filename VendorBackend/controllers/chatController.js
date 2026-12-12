@@ -28,7 +28,7 @@ const { DISPUTE_WINDOW_HOURS } = require("../utils/orderConfig");
 const { notifyDeliveryConfirmed } = require("../utils/orderNotifications");
 
 
-const MAX_IMAGE_SIZE_BYTES = parseInt(process.env.MAX_IMAGE_SIZE_BYTES, 10);
+const MAX_IMAGE_SIZE_BYTES = parseInt(process.env.MAX_IMAGE_SIZE_BYTES, 10) || 300 * 1024;
 
 
 
@@ -119,6 +119,13 @@ const SECURITY_NOTICE =
     "🔒 Security Notice: Only pay into the payment details MoonStore shows in this chat. " +
     "Never send money to a personal account. " +
     "Use the Report button if the seller asks you to pay outside this chat.";
+
+
+// one safe answer for unexpected errors: the real reason goes to the log only
+const sendServerError = (res, err, where) => {
+    console.error(`${where} error:`, err.message);
+    res.status(500).json({ message: "Something went wrong. Please try again." });
+};
 
 
 const cleanList = (value) => {
@@ -438,7 +445,7 @@ const startConversation = async (req, res) => {
             message: "Conversation started",
         });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "startConversation");
     }
 };
 
@@ -490,7 +497,7 @@ const getMessages = async (req, res) => {
         res.json({ conversation: conversationForBuyer, messages });
 
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "getMessages");
     }
 };
 
@@ -543,7 +550,7 @@ const getMessagesAsSeller = async (req, res) => {
 
         res.json({ conversation: conversationForSeller, messages: sellerVisibleMessages });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "getMessagesAsSeller");
     }
 };
 
@@ -586,6 +593,11 @@ const sendMessage = async (req, res) => {
             } catch (err) {
                 return res.status(401).json({ message: "Not authorized" });
             }
+        }
+
+        // chat is only open while a dispute is open
+        if (conversation.orderStage !== "disputed") {
+            return res.status(403).json({ message: "Messages are only open while a dispute is open" });
         }
 
         const isImage = content.startsWith("[img]data:image");
@@ -713,6 +725,10 @@ const reportConversation = async (req, res) => {
         const sessionId = req.headers["x-session-id"];
         const { reason, buyerPhone } = req.body;
 
+        if (typeof reason !== "string" || !reason.trim()) {
+            return res.status(400).json({ message: "Please tell us why you are reporting this order" });
+        }
+
         const conversation = await Conversation.findById(conversationId);
         if (!conversation) {
             return res.status(404).json({ message: "Conversation not found" });
@@ -725,8 +741,8 @@ const reportConversation = async (req, res) => {
 
 
         conversation.isReported = true;
-        conversation.reportReason = reason;
-        conversation.buyerPhone = buyerPhone || "";
+        conversation.reportReason = reason.trim().slice(0, 500);
+        conversation.buyerPhone = typeof buyerPhone === "string" ? buyerPhone.trim().slice(0, 20) : "";
         await conversation.save();
 
         // insert system message so both buyer and seller see that a report was filed
@@ -735,12 +751,12 @@ const reportConversation = async (req, res) => {
             sender: "system",
             content:
                 "⚠️ This conversation has been reported to MoonStore for review. " +
-                "Our team will investigate within 24 hours.",
+                "Our team will review it.",
         });
 
         res.json({ message: "Report submitted. Our team will review this conversation." });
     } catch (err) {
-        res.status(500).json({ message: "Server error" });
+        sendServerError(res, err, "reportConversation");
     }
 };
 
@@ -860,6 +876,10 @@ const verifyBuyerIdentity = async (req, res) => {
 
                 return res.status(failure.status).json({ message: failure.message });
             }
+
+            // the NIN check passed, so trust this browser from now on
+            addTrustedSessions(buyer, [sessionId]);
+            await buyer.save();
         }
 
         const result = await setupEscrowPaymentForConversation(conversation, seller, buyer.escrowPayPartyId);
@@ -884,7 +904,7 @@ const verifyBuyerIdentity = async (req, res) => {
 
         res.json({ verified: true });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "verifyBuyerIdentity");
     }
 };
 
@@ -1051,28 +1071,49 @@ const confirmDelivery = async (req, res) => {
             return res.status(400).json({ message: "Enter your parcel code" });
         }
 
-        if (conversation.deliveryPinLockedUntil && conversation.deliveryPinLockedUntil > new Date()) {
+        // count this try first, in one step, so many quick guesses cannot all slip through
+        const attempt = await Conversation.findOneAndUpdate(
+            {
+                _id: conversation._id,
+                $or: [{ deliveryPinLockedUntil: null }, { deliveryPinLockedUntil: { $lte: new Date() } }],
+            },
+            { $inc: { deliveryPinAttempts: 1 } },
+            { new: true }
+        );
+
+        if (!attempt || attempt.deliveryPinAttempts > 5) {
             return res.status(429).json({ message: "Too many attempts. Try again later." });
         }
 
         if (conversation.deliveryPin !== pin.trim()) {
-            conversation.deliveryPinAttempts += 1;
-
-            if (conversation.deliveryPinAttempts >= 5) {
-                conversation.deliveryPinLockedUntil = new Date(Date.now() + 60 * 60 * 1000);
-                conversation.deliveryPinAttempts = 0;
+            if (attempt.deliveryPinAttempts >= 5) {
+                await Conversation.updateOne(
+                    { _id: conversation._id },
+                    { $set: { deliveryPinLockedUntil: new Date(Date.now() + 60 * 60 * 1000), deliveryPinAttempts: 0 } }
+                );
             }
 
-            await conversation.save();
             return res.status(400).json({ message: "Incorrect code" });
         }
 
-        conversation.deliveredAt = new Date();
-        conversation.orderStage = "delivered";
-        conversation.autoReleaseAt = new Date(Date.now() + DISPUTE_WINDOW_HOURS * 60 * 60 * 1000);
-        conversation.releaseReminderSentAt = null;
-        conversation.deliveryPinAttempts = 0;
-        await conversation.save();
+        // claim the confirmation in one step, so a double tap cannot confirm twice
+        const claimed = await Conversation.findOneAndUpdate(
+            { _id: conversation._id, escrowStatus: "held", deliveredAt: null, shippedAt: { $ne: null } },
+            {
+                $set: {
+                    deliveredAt: new Date(),
+                    orderStage: "delivered",
+                    autoReleaseAt: new Date(Date.now() + DISPUTE_WINDOW_HOURS * 60 * 60 * 1000),
+                    releaseReminderSentAt: null,
+                    deliveryPinAttempts: 0,
+                },
+            },
+            { new: true }
+        );
+
+        if (!claimed) {
+            return res.status(400).json({ message: "Delivery was already confirmed" });
+        }
 
         const message = await Message.create({
             conversationId: conversation._id,
@@ -1086,10 +1127,10 @@ const confirmDelivery = async (req, res) => {
             console.error("Socket emit error:", err.message);
         }
 
-        notifyDeliveryConfirmed(conversation);
+        notifyDeliveryConfirmed(claimed);
         res.json({ message: "Delivery confirmed" });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "confirmDelivery");
     }
 };
 
@@ -1137,6 +1178,9 @@ const raiseDispute = async (req, res) => {
         if (!conversation.shippedAt) {
             return res.status(400).json({ message: "A dispute can only be raised after the order has been shipped" });
         }
+        if (conversation.autoReleaseAt && conversation.autoReleaseAt.getTime() < Date.now()) {
+            return res.status(400).json({ message: "The dispute window for this order has closed" });
+        }
 
         // a buyer who says "not received" answers three short questions
         let cleanAnswers = { riderCalled: "", someoneElseReceived: "", addressUsed: "" };
@@ -1166,7 +1210,7 @@ const raiseDispute = async (req, res) => {
         // claim it in one step so two people cannot raise it at once,
         // and so it cannot be raised while a payout is already being made
         const updated = await Conversation.findOneAndUpdate(
-            { _id: conversation._id, escrowStatus: "held", releaseId: null, releaseRequestedAt: null },
+            { _id: conversation._id, escrowStatus: "held", shippedAt: { $ne: null }, releaseId: null, releaseRequestedAt: null },
             {
                 $set: {
                     escrowStatus: "disputed",
@@ -1185,11 +1229,18 @@ const raiseDispute = async (req, res) => {
             return res.status(400).json({ message: "This order can no longer be disputed" });
         }
 
-        await Message.create({
+        const systemMessage = await Message.create({
             conversationId: conversation._id,
             sender: "system",
             content: `⚠️ A dispute has been raised by the ${raisedBy}. MoonStore support will review this order and may join this chat.`,
         });
+
+        // send it live so the other person's page updates at once
+        try {
+            getIO().to(conversationId).emit("new_message", systemMessage);
+        } catch (err) {
+            console.error("Socket emit error:", err.message);
+        }
 
         const { sendAdminNewDisputeEmail } = require("../utils/mailer");
         const seller = await Seller.findById(conversation.sellerId);
@@ -1202,7 +1253,8 @@ const raiseDispute = async (req, res) => {
 
         res.json({ message: "Dispute raised" });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        console.error("raiseDispute error:", err.message);
+        res.status(500).json({ message: "Could not raise the dispute" });
     }
 };
 
@@ -1234,31 +1286,57 @@ const cancelDispute = async (req, res) => {
             return res.status(400).json({ message: "This dispute is already being resolved and can no longer be cancelled" });
         }
 
+        const changes = {
+            escrowStatus: "held",
+            orderStage: conversation.deliveredAt ? "delivered" : conversation.shippedAt ? "shipped" : "payment_held",
+            "dispute.reason": "",
+            "dispute.raisedBy": null,
+            "dispute.raisedAt": null,
+            "dispute.notifiedAt": null,
+            "dispute.responseDeadline": null,
+        };
+
         // extend the release deadline by however long the dispute was open,
         // so a mistaken dispute doesn't cost the seller real delivery-window time
         if (conversation.dispute.raisedAt && conversation.autoReleaseAt) {
             const disputeDurationMs = Date.now() - conversation.dispute.raisedAt.getTime();
-            conversation.autoReleaseAt = new Date(conversation.autoReleaseAt.getTime() + disputeDurationMs);
+            changes.autoReleaseAt = new Date(conversation.autoReleaseAt.getTime() + disputeDurationMs);
         }
 
-        conversation.escrowStatus = "held";
-        conversation.orderStage = conversation.deliveredAt ? "delivered" : conversation.shippedAt ? "shipped" : "payment_held";
-        conversation.dispute.reason = "";
-        conversation.dispute.raisedBy = null;
-        conversation.dispute.raisedAt = null;
-        conversation.dispute.notifiedAt = null;
-        conversation.dispute.responseDeadline = null;
-        await conversation.save();
+        // change it in one step, so it cannot clash with a payout that has just started
+        const updated = await Conversation.findOneAndUpdate(
+            {
+                _id: conversation._id,
+                escrowStatus: "disputed",
+                "dispute.raisedBy": requester,
+                releaseId: null,
+                refundId: null,
+                releaseRequestedAt: null,
+            },
+            { $set: changes },
+            { new: true }
+        );
 
-        await Message.create({
+        if (!updated) {
+            return res.status(400).json({ message: "This dispute can no longer be cancelled" });
+        }
+
+        const systemMessage = await Message.create({
             conversationId: conversation._id,
             sender: "system",
             content: `The dispute was cancelled by the ${requester}. This order is back to normal.`,
         });
 
+        try {
+            getIO().to(conversationId).emit("new_message", systemMessage);
+        } catch (err) {
+            console.error("Socket emit error:", err.message);
+        }
+
         res.json({ message: "Dispute cancelled" });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        console.error("cancelDispute error:", err.message);
+        res.status(500).json({ message: "Could not cancel the dispute" });
     }
 };
 
@@ -1359,7 +1437,7 @@ const refreshPaymentDetails = async (req, res) => {
 
         res.json({ refreshed: true });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "refreshPaymentDetails");
     }
 };
 
@@ -1429,7 +1507,7 @@ const requestConfirmLink = async (req, res) => {
 
         res.json({ sent: true });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "requestConfirmLink");
     }
 };
 
@@ -1482,7 +1560,7 @@ const continuePayment = async (req, res) => {
 
         res.json({ continued: true });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "continuePayment");
     }
 };
 
@@ -1578,7 +1656,7 @@ const sellerCancelOrder = async (req, res) => {
 
         res.json({ message: "Order cancelled" });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "sellerCancelOrder");
     }
 };
 

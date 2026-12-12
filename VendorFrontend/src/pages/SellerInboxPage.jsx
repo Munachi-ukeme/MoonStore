@@ -120,9 +120,6 @@ const SellerInboxPage = () => {
 
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        <h1 className={styles.title}>Orders</h1>
-      </div>
 
       <div className={styles.tabs}>
         {TABS.map((t) => (

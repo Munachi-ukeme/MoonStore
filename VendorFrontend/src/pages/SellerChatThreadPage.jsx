@@ -503,7 +503,11 @@ const SellerChatThreadPage = () => {
         conversation?.releasedAt,
     ];
 
+        // the seller cancelled but the refund has not come back yet
+    const isCancelled = !!conversation?.cancelledBy && stage === "payment_held";
+
     const getStatusLine = () => {
+        if (isCancelled) return "Order cancelled";
         if (stage === "payment_held") return "Paid. Ready to ship";
         if (stage === "shipped") return "Shipped";
         if (stage === "delivered") return "Delivered";
@@ -516,7 +520,7 @@ const SellerChatThreadPage = () => {
     const getStatusClass = () => {
         if (stage === "released") return styles.statusGreen;
         if (stage === "disputed") return styles.statusRed;
-        if (stage === "refunded") return styles.statusGrey;
+        if (stage === "refunded" || isCancelled) return styles.statusGrey;
         return styles.statusPurple;
     };
 
@@ -575,6 +579,20 @@ const SellerChatThreadPage = () => {
     };
 
     const renderActionCard = () => {
+
+        if (isCancelled) {
+            return (
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Order cancelled</p>
+                    <p className={styles.cardText}>
+                        {conversation?.cancelReason ? `You cancelled this order. Reason: ${conversation.cancelReason}. ` : "You cancelled this order. "}
+                        The buyer is refunded, except the escrow service fee.
+                    </p>
+                </div>
+            );
+        }
+
+
         if (stage === "payment_held") {
             return (
                 <div className={styles.card}>

@@ -709,7 +709,11 @@ const BuyerChatPage = () => {
         conversation?.releasedAt,
     ];
 
+        // the seller cancelled but the refund has not come back yet
+    const isCancelled = !!conversation?.cancelledBy && stage === "payment_held";
+
     const getStatusLine = () => {
+        if (isCancelled) return "Order cancelled";
         if (stage === "awaiting_payment") return "Waiting for your payment";
         if (stage === "expired") return "Order expired";
         if (stage === "payment_held") return "Paid. Waiting for the seller to ship";
@@ -724,7 +728,7 @@ const BuyerChatPage = () => {
     const getStatusClass = () => {
         if (stage === "released") return styles.statusGreen;
         if (stage === "disputed" || stage === "expired") return styles.statusRed;
-        if (stage === "refunded") return styles.statusGrey;
+        if (stage === "refunded" || isCancelled) return styles.statusGrey;
         return styles.statusPurple;
     };
 
@@ -941,6 +945,18 @@ const BuyerChatPage = () => {
                     <button className={styles.primaryBtn} onClick={() => navigate(`/${slug}`)}>
                         Back to the store
                     </button>
+                </div>
+            );
+        }
+
+            if (isCancelled) {
+            return (
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Order cancelled</p>
+                    <p className={styles.cardText}>
+                        {conversation?.cancelReason ? `The seller cancelled this order. Reason: ${conversation.cancelReason}. ` : "The seller cancelled this order. "}
+                        You get your money back, except the escrow service fee, which cannot be returned.
+                    </p>
                 </div>
             );
         }

@@ -13,7 +13,7 @@ const Topbar = ({ onOpen, onToggle, isWide, sidebarOpen }) => {
         "/dashboard/settings": "Settings",
         "/dashboard/privacy-policy": "Privacy Policy",
         "/dashboard/terms-of-service": "Terms Of Service",
-        "/dashboard/inbox": "Inbox",
+        "/dashboard/inbox": "Orders",
     };
 
     const pageTitle = titleMap[location.pathname] || "Dashboard";
