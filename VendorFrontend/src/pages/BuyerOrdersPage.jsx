@@ -25,12 +25,30 @@ const BuyerOrdersPage = () => {
         loadConversations();
     }, [slug]);
 
-    const renderBadge = (status) => {
-        if (status === "paid") {
+       const renderBadge = (stage) => {
+        if (stage === "awaiting_payment") {
+            return <span className={`${styles.badge} ${styles.activeBadge}`}>Unpaid</span>;
+        }
+        if (stage === "expired") {
+            return <span className={`${styles.badge} ${styles.greyBadge}`}>Expired</span>;
+        }
+        if (stage === "payment_held") {
             return <span className={`${styles.badge} ${styles.paidBadge}`}>Paid</span>;
         }
-        if (status === "active") {
-            return <span className={`${styles.badge} ${styles.activeBadge}`}>Active</span>;
+        if (stage === "shipped") {
+            return <span className={`${styles.badge} ${styles.newBadge}`}>Shipped</span>;
+        }
+        if (stage === "delivered") {
+            return <span className={`${styles.badge} ${styles.newBadge}`}>Delivered</span>;
+        }
+        if (stage === "released") {
+            return <span className={`${styles.badge} ${styles.paidBadge}`}>Completed</span>;
+        }
+        if (stage === "disputed") {
+            return <span className={`${styles.badge} ${styles.redBadge}`}>Dispute</span>;
+        }
+        if (stage === "refunded") {
+            return <span className={`${styles.badge} ${styles.greyBadge}`}>Refunded</span>;
         }
         return <span className={`${styles.badge} ${styles.newBadge}`}>New</span>;
     };
@@ -50,7 +68,7 @@ const BuyerOrdersPage = () => {
                     <p className={styles.emptyIcon}>🛍️</p>
                     <p className={styles.emptyTitle}>No orders yet</p>
                     <p className={styles.emptyText}>
-                        Browse this store and tap Order Now on any product to start a conversation.
+                    Browse this store and tap Order Now on any product to place an order.
                     </p>
                     <button
                         className={styles.browseBtn}
@@ -93,9 +111,9 @@ const BuyerOrdersPage = () => {
                             </div>
                             <div className={styles.rowBottom}>
                                 <p className={styles.lastMessage}>
-                                    {conv.lastMessage || "Order started"}
+                                {`Order #${String(conv._id).slice(-6).toUpperCase()}`}
                                 </p>
-                                {renderBadge(conv.status)}
+                                {renderBadge(conv.orderStage)}
                             </div>
                         </div>
                     </button>

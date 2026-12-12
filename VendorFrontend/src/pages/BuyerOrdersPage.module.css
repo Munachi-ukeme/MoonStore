@@ -227,3 +227,13 @@
     margin-top: 48px;
     padding: 0 16px;
 }
+
+.redBadge {
+    background-color: #fee2e2;
+    color: #b91c1c;
+}
+
+.greyBadge {
+    background-color: #f3f4f6;
+    color: #4b5563;
+}
