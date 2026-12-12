@@ -18,6 +18,38 @@ import CancelOrderModal from "../sellerComponent/CancelOrderModal";
 
 const MAX_IMAGE_BYTES = 300 * 1024;
 
+const STEP_LABELS = ["Placed", "Paid", "Shipped", "Delivered", "Completed"];
+
+const DISPUTE_CATEGORY_LABELS = {
+    not_received: "Order not received",
+    wrong_item: "Wrong item received",
+    damaged: "Item arrived damaged",
+    not_as_described: "Item not as described",
+    buyer_unreachable: "The buyer could not be reached",
+    buyer_refused: "The buyer refused the parcel",
+    wrong_address: "The address or phone number was wrong",
+    other: "Something else",
+};
+
+const PACKING_PHOTO_PREFIX = "📦 Packing photo";
+
+const formatMoney = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
+
+const formatDate = (value) => {
+    if (!value) return "";
+    return new Date(value).toLocaleDateString("en-NG", { day: "numeric", month: "short" });
+};
+
+const formatDateTime = (value) => {
+    if (!value) return "";
+    return new Date(value).toLocaleString("en-NG", {
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+    });
+};
+
 const compressImage = (file) => {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -65,7 +97,6 @@ const compressImage = (file) => {
     });
 };
 
-
 const SellerChatThreadPage = () => {
     const { conversationId } = useParams();
     const navigate = useNavigate();
@@ -76,31 +107,41 @@ const SellerChatThreadPage = () => {
     const [pendingImage, setPendingImage] = useState(null);
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
+    const [error, setError] = useState("");
     const [fullscreenImage, setFullscreenImage] = useState(null);
+
+    // one popup used for every instruction and every error
+    const [popup, setPopup] = useState(null);
+
+    // dispute
     const [showDisputeModal, setShowDisputeModal] = useState(false);
-const [disputeReason, setDisputeReason] = useState("");
-const [disputeSending, setDisputeSending] = useState(false);
-const [disputeSent, setDisputeSent] = useState(false);
     const [disputeCategory, setDisputeCategory] = useState("");
-    const [disputeError, setDisputeError] = useState("");
-    const [showShipConfirm, setShowShipConfirm] = useState(false);
+    const [disputeReason, setDisputeReason] = useState("");
+    const [disputeSending, setDisputeSending] = useState(false);
+
+    // shipping
+    const [showShipModal, setShowShipModal] = useState(false);
     const [shipping, setShipping] = useState(false);
-    const [shipError, setShipError] = useState("");
     const [riderName, setRiderName] = useState("");
     const [riderPhone, setRiderPhone] = useState("");
-    const [error, setError] = useState("");
-    const [imageError, setImageError] = useState("");
-       const [showCancel, setShowCancel] = useState(false);
-    const bottomRef = useRef(null);
+    const [packingPhoto, setPackingPhoto] = useState(null);
+
+    const [showCancel, setShowCancel] = useState(false);
+
+    const chatEndRef = useRef(null);
     const fileInputRef = useRef(null);
-    const socketRef = useRef(null);
+    const packingInputRef = useRef(null);
+
+    const showPopup = (title, text) => {
+        setPopup({ title, text });
+    };
 
     const fetchThread = useCallback(async () => {
         setError("");
         setLoading(true);
         const data = await getSellerChatMessages(conversationId);
         if (data.error) {
-            setError("Could not load conversation.");
+            setError("Could not load this order.");
         } else {
             setMessages(data.messages);
             setConversation(data.conversation);
@@ -108,11 +149,7 @@ const [disputeSent, setDisputeSent] = useState(false);
         setLoading(false);
     }, [conversationId]);
 
-    useEffect(() => {
-        fetchThread();
-    }, [fetchThread]);
-
-        const refreshThread = useCallback(async () => {
+    const refreshThread = useCallback(async () => {
         const data = await getSellerChatMessages(conversationId);
         if (!data.error) {
             setMessages(data.messages);
@@ -120,11 +157,13 @@ const [disputeSent, setDisputeSent] = useState(false);
         }
     }, [conversationId]);
 
-    
-        useEffect(() => {
+    useEffect(() => {
+        fetchThread();
+    }, [fetchThread]);
+
+    useEffect(() => {
         const SOCKET_URL = BASE_URL.replace(/\/api$/, "");
         const socket = io(SOCKET_URL, { transports: ["websocket"] });
-        socketRef.current = socket;
 
         let connectedBefore = false;
 
@@ -140,6 +179,14 @@ const [disputeSent, setDisputeSent] = useState(false);
                 if (alreadyExists) return prev;
                 return [...prev, incomingMessage];
             });
+
+            if (incomingMessage.sender === "system") {
+                refreshThread();
+            }
+        });
+
+        socket.on("conversation_paid", () => {
+            refreshThread();
         });
 
         return () => {
@@ -147,31 +194,33 @@ const [disputeSent, setDisputeSent] = useState(false);
         };
     }, [conversationId, refreshThread]);
 
+    const stage = conversation?.orderStage;
+    const isDisputed = stage === "disputed";
 
-
+    // only the dispute chat scrolls down by itself
     useEffect(() => {
-        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [messages]);
+        if (isDisputed) {
+            chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+    }, [messages, isDisputed]);
 
     const addMessageOnce = (newMessage) => {
-    setMessages((prev) => (prev.some((m) => m._id === newMessage._id) ? prev : [...prev, newMessage]));
-};
+        setMessages((prev) => (prev.some((m) => m._id === newMessage._id) ? prev : [...prev, newMessage]));
+    };
 
+    // ── dispute chat: send ──
     const handleSendAll = async () => {
         const typedText = input.trim();
         if (!typedText && !pendingImage) return;
 
         if (!navigator.onLine) {
-            setImageError("No internet connection. Please check your network and try again.");
+            showPopup("No internet", "Please check your network and try again.");
             return;
         }
 
         setSending(true);
-        setImageError("");
-        setError("");
 
         try {
-            // Combine image tag and typed text into single string if both exist
             let finalPayload = "";
             if (pendingImage) {
                 finalPayload += `[img]${pendingImage}[/img]`;
@@ -188,24 +237,21 @@ const [disputeSent, setDisputeSent] = useState(false);
             }
 
             if (result?.status === 413) {
-                setImageError("Image is too large. Please choose a smaller image.");
-                setSending(false);
+                showPopup("Image too large", "Please choose a smaller image.");
                 return;
             }
 
             if (result?.error || result?.message?.blocked || typeof result?.message === "string") {
-                setImageError(result?.error || result?.message || "Message could not be sent.");
-                setSending(false);
+                showPopup("Message not sent", result?.error || result?.message || "Message could not be sent.");
                 return;
             }
 
-            const data = result;
             let safeMessage;
-            if (data && data.message && typeof data.message === "object") {
-                safeMessage = data.message;
+            if (result && result.message && typeof result.message === "object") {
+                safeMessage = result.message;
             } else {
                 safeMessage = {
-                    _id: data?._id || `temp-${Date.now()}`,
+                    _id: result?._id || `temp-${Date.now()}`,
                     sender: "seller",
                     content: finalPayload,
                     createdAt: new Date().toISOString(),
@@ -215,24 +261,13 @@ const [disputeSent, setDisputeSent] = useState(false);
             if (!safeMessage.content) safeMessage.content = finalPayload;
 
             addMessageOnce(safeMessage);
-            
-            // Clear inputs upon successful send
+
             setInput("");
             setImagePreview(null);
             setPendingImage(null);
-
         } catch (err) {
             console.error("Send error:", err);
-            const isNetworkError =
-                err instanceof TypeError ||
-                (err?.message && err.message.toLowerCase().includes("fetch")) ||
-                !navigator.onLine;
-
-            if (isNetworkError) {
-                setImageError("Network connection failed. Please check your internet and try again.");
-            } else {
-                setImageError(typeof err === "string" ? err : "Failed to send message. Please try again.");
-            }
+            showPopup("Message not sent", "Network connection failed. Please check your internet and try again.");
         } finally {
             setSending(false);
         }
@@ -245,38 +280,87 @@ const [disputeSent, setDisputeSent] = useState(false);
         }
     };
 
-         const handleMarkShipped = async () => {
+    const handleImagePick = () => {
+        fileInputRef.current.click();
+    };
+
+    const handleImageChange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+            showPopup("Wrong file", "Only image files are allowed.");
+            e.target.value = "";
+            return;
+        }
+        try {
+            const base64 = await compressImage(file);
+            setImagePreview(base64);
+            setPendingImage(base64);
+        } catch (err) {
+            showPopup("Image problem", typeof err === "string" ? err : "Failed to load image.");
+        }
+        e.target.value = "";
+    };
+
+    // ── packing photo (required to mark as shipped) ──
+    const handlePackingPhotoChange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+            showPopup("Wrong file", "Only photos are allowed.");
+            e.target.value = "";
+            return;
+        }
+        try {
+            const base64 = await compressImage(file);
+            setPackingPhoto(base64);
+        } catch (err) {
+            showPopup("Photo problem", typeof err === "string" ? err : "Failed to load the photo.");
+        }
+        e.target.value = "";
+    };
+
+    const closeShipModal = () => {
+        setShowShipModal(false);
+        setRiderName("");
+        setRiderPhone("");
+        setPackingPhoto(null);
+    };
+
+    const handleMarkShipped = async () => {
         if (!riderPhone.trim()) {
-            setShipError("Enter the delivery person's phone number.");
+            showPopup("One more step", "Enter the delivery person's phone number.");
+            return;
+        }
+
+        if (!packingPhoto) {
+            showPopup("Add a photo", "Take a photo of the packed parcel with the parcel code written on it. It protects you if there is a dispute.");
             return;
         }
 
         setShipping(true);
-        setShipError("");
-        const data = await markOrderShipped(conversationId, riderName.trim(), riderPhone.trim());
+        const data = await markOrderShipped(conversationId, riderName.trim(), riderPhone.trim(), packingPhoto);
         setShipping(false);
 
         if (data.error) {
-            setShipError(data.error);
+            showPopup("Could not mark as shipped", data.error);
             return;
         }
 
-        setShowShipConfirm(false);
-        setRiderName("");
-        setRiderPhone("");
-        fetchThread();
-    };  
+        closeShipModal();
+        await refreshThread();
+        showPopup("Marked as shipped", "The buyer has been told by SMS and email. Now wait for them to confirm delivery.");
+    };
 
-      const handleRaiseDispute = async () => {
-        setDisputeError("");
-
+    // ── dispute ──
+    const handleRaiseDispute = async () => {
         if (!disputeCategory) {
-            setDisputeError("Please choose what went wrong.");
+            showPopup("One more step", "Please choose what went wrong.");
             return;
         }
 
         if (!disputeReason.trim()) {
-            setDisputeError("Please describe the issue.");
+            showPopup("One more step", "Please describe the issue.");
             return;
         }
 
@@ -285,47 +369,32 @@ const [disputeSent, setDisputeSent] = useState(false);
         setDisputeSending(false);
 
         if (data.error) {
-            setDisputeError(data.error);
+            showPopup("Dispute not sent", data.error);
             return;
         }
 
-        setDisputeSent(true);
         setShowDisputeModal(false);
         setDisputeCategory("");
         setDisputeReason("");
-        fetchThread();
+        await refreshThread();
+        showPopup("Dispute sent", "The payment stays on hold while MoonStore support reviews this order. You can chat below.");
     };
 
-    const handleImagePick = () => {
-        setImageError("");
-        fileInputRef.current.click();
-    };
+    const handleCancelDispute = async () => {
+        const data = await cancelDisputeSeller(conversationId);
 
-    const handleImageChange = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        if (!file.type.startsWith("image/")) {
-            setImageError("Only image files are allowed.");
+        if (data.error) {
+            showPopup("Could not cancel", data.error);
             return;
         }
-        setImageError("");
-        try {
-            const base64 = await compressImage(file);
-            setImagePreview(base64);
-            setPendingImage(base64);
-        } catch (err) {
-            setImageError(typeof err === "string" ? err : "Failed to load image.");
-        }
-        e.target.value = "";
+
+        await refreshThread();
+        showPopup("Dispute cancelled", "The order is back to normal.");
     };
 
- const handleCancelDispute = async () => {
-    const data = await cancelDisputeSeller(conversationId);
-    if (!data.error) fetchThread();
-};
-
+    // ── chat pieces (dispute chat only) ──
     const renderMessageContent = (content, msgId) => {
-       if (!content) return null;
+        if (!content) return null;
 
         let decodedContent = content;
         try {
@@ -366,9 +435,8 @@ const [disputeSent, setDisputeSent] = useState(false);
         );
     };
 
-    const renderMessage = (msg) => {
+    const renderChatMessage = (msg) => {
         if (msg.sender === "system") {
-           
             return (
                 <div key={msg._id} className={styles.systemMessage}>
                     {renderMessageContent(msg.content, msg._id)}
@@ -376,13 +444,10 @@ const [disputeSent, setDisputeSent] = useState(false);
             );
         }
 
-        const isSeller = msg.sender === "seller";
+        const bubbleStyle = msg.sender === "seller" ? styles.sellerBubble : styles.buyerBubble;
 
         return (
-            <div
-                key={msg._id}
-                className={`${styles.bubble} ${isSeller ? styles.sellerBubble : styles.buyerBubble}`}
-            >
+            <div key={msg._id} className={`${styles.bubble} ${bubbleStyle}`}>
                 {renderMessageContent(msg.content, msg._id)}
                 <span className={styles.time}>
                     {new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -391,115 +456,424 @@ const [disputeSent, setDisputeSent] = useState(false);
         );
     };
 
-    if (loading) return <div className={styles.loading}>Loading...</div>;
+    if (loading) return <div className={styles.loading}>Loading your order...</div>;
+
     if (error) {
         return (
-            <div className={styles.error}>
+            <div className={styles.errorRow}>
                 <p>{error}</p>
                 <button className={styles.retryBtn} onClick={fetchThread}>Try Again</button>
             </div>
         );
     }
 
-    const isPaid = conversation?.status === "paid";
+    // ── values used by the page ──
+    const orderNumber = (conversation?._id || "").slice(-6).toUpperCase();
+    const items = conversation?.orderedProductSnapshot || [];
+    const deliveryFee = conversation?.shippingDetails?.deliveryFee || 0;
+    const itemsTotal = conversation?.amount || 0;
+    const orderTotal = itemsTotal + deliveryFee;
+    const zone = conversation?.shippingDetails?.selectedOption;
+    const dispute = conversation?.dispute;
+    const savedRiderName = conversation?.shippingDetails?.riderName;
+    const savedRiderPhone = conversation?.shippingDetails?.riderPhone;
 
-        const stageBannerText = () => {
-        const stage = conversation?.orderStage;
-
-        if (stage === "payment_held") {
-            if (conversation?.shipDeadlineAt) {
-                return `✓ Payment received and held safely. Mark as shipped before ${new Date(conversation.shipDeadlineAt).toLocaleString("en-NG")} or the buyer is refunded.`;
-            }
-            return "✓ Payment received and held safely. Please ship the order.";
+    const getProgressIndex = () => {
+        if (stage === "released") return 4;
+        if (stage === "delivered") return 3;
+        if (stage === "shipped") return 2;
+        if (stage === "payment_held") return 1;
+        if (stage === "disputed" || stage === "refunded") {
+            if (conversation?.deliveredAt) return 3;
+            if (conversation?.shippedAt) return 2;
+            if (conversation?.paidAt) return 1;
+            return 0;
         }
-        if (stage === "shipped") return "📦 Shipped. Waiting for the buyer to confirm delivery.";
-        if (stage === "delivered") return "✓ Delivery confirmed. Payment is released to you after the 24-hour dispute window.";
-        if (stage === "released") return "✓ Payment has been released to you.";
-        if (stage === "disputed") return "⚠️ This order is under dispute. MoonStore support will review it.";
-        if (stage === "refunded") return "This order was refunded to the buyer.";
+        return 0;
+    };
+
+    const progressIndex = getProgressIndex();
+    const allDone = stage === "released";
+
+    const stepDates = [
+        conversation?.createdAt,
+        conversation?.paidAt,
+        conversation?.shippedAt,
+        conversation?.deliveredAt,
+        conversation?.releasedAt,
+    ];
+
+    const getStatusLine = () => {
+        if (stage === "payment_held") return "Paid. Ready to ship";
+        if (stage === "shipped") return "Shipped";
+        if (stage === "delivered") return "Delivered";
+        if (stage === "released") return "Completed";
+        if (stage === "disputed") return "Dispute open";
+        if (stage === "refunded") return "Refunded to the buyer";
+        return "";
+    };
+
+    const getStatusClass = () => {
+        if (stage === "released") return styles.statusGreen;
+        if (stage === "disputed") return styles.statusRed;
+        if (stage === "refunded") return styles.statusGrey;
+        return styles.statusPurple;
+    };
+
+    const canRaiseDispute = stage === "shipped" || stage === "delivered";
+    const canCancelDispute = isDisputed && dispute?.raisedBy === "seller";
+
+    // the packing photo is saved as a message that starts with a fixed label
+    const packingMessage = messages.find(
+        (m) => typeof m.content === "string" && m.content.startsWith(PACKING_PHOTO_PREFIX)
+    );
+    const packingMatch = packingMessage ? packingMessage.content.match(/\[img\](.*?)\[\/img\]/) : null;
+    const packingPhotoUrl = packingMatch ? packingMatch[1] : null;
+
+    // dispute chat shows only what was said after the dispute started
+    const disputeStartMs = dispute?.raisedAt ? new Date(dispute.raisedAt).getTime() - 5000 : null;
+    const disputeMessages = disputeStartMs === null
+        ? []
+        : messages.filter(
+            (m) => new Date(m.createdAt).getTime() >= disputeStartMs && !String(m.content).startsWith(PACKING_PHOTO_PREFIX)
+        );
+
+    // ── blocks of the page ──
+    const renderTracker = () => (
+        <div className={styles.tracker}>
+            {STEP_LABELS.map((label, index) => {
+                const isDone = allDone || index < progressIndex;
+                const isCurrent = !allDone && index === progressIndex;
+                const stepClass = isDone ? styles.stepDone : isCurrent ? styles.stepCurrent : styles.stepTodo;
+                const date = index <= progressIndex ? formatDate(stepDates[index]) : "";
+
+                return (
+                    <div key={label} className={`${styles.step} ${stepClass}`}>
+                        <span className={styles.dot}>{isDone ? "✓" : index + 1}</span>
+                        <span className={styles.stepLabel}>{label}</span>
+                        <span className={styles.stepDate}>{date}</span>
+                    </div>
+                );
+            })}
+        </div>
+    );
+
+    const renderPackingPhoto = () => {
+        if (!packingPhotoUrl) return null;
+
+        return (
+            <div className={styles.photoBox}>
+                <p className={styles.smallLabel}>Your packing photo</p>
+                <img
+                    src={packingPhotoUrl}
+                    alt="packed parcel"
+                    className={styles.packingThumb}
+                    onClick={() => setFullscreenImage(packingPhotoUrl)}
+                />
+            </div>
+        );
+    };
+
+    const renderActionCard = () => {
+        if (stage === "payment_held") {
+            return (
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>New paid order. Ship it</p>
+                    <p className={styles.cardText}>
+                        The buyer has paid and the money is held safely.
+                        {conversation?.shipDeadlineAt
+                            ? ` Mark it as shipped before ${formatDateTime(conversation.shipDeadlineAt)}, or the buyer is refunded automatically.`
+                            : ""}
+                    </p>
+
+                    {conversation?.deliveryPin ? (
+                        <div className={styles.pinBox}>
+                            <p className={styles.smallLabel}>Parcel code</p>
+                            <p className={styles.pinValue}>{conversation.deliveryPin}</p>
+                            <p className={styles.noteText}>
+                                Write this code on the parcel, with the buyer's name and phone number. Take a photo of the packed parcel. You will add it when you mark the order as shipped.
+                            </p>
+                        </div>
+                    ) : null}
+
+                    <button className={styles.primaryBtn} onClick={() => setShowShipModal(true)}>
+                        Mark as shipped
+                    </button>
+                    <button className={styles.dangerBtn} onClick={() => setShowCancel(true)}>
+                        Cancel order
+                    </button>
+                </div>
+            );
+        }
+
+        if (stage === "shipped") {
+            return (
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Shipped. Waiting for the buyer</p>
+                    <p className={styles.cardText}>
+                        The buyer confirms delivery with the parcel code. If they do not, the money is released to you automatically
+                        {conversation?.autoReleaseAt ? ` at ${formatDateTime(conversation.autoReleaseAt)}` : ""}.
+                    </p>
+
+                    {savedRiderPhone ? (
+                        <div className={styles.pinBox}>
+                            <p className={styles.smallLabel}>Delivery person</p>
+                            <p className={styles.riderName}>{savedRiderName || "Delivery person"} · +{savedRiderPhone}</p>
+                        </div>
+                    ) : null}
+
+                    {renderPackingPhoto()}
+                </div>
+            );
+        }
+
+        if (stage === "delivered") {
+            return (
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Delivery confirmed</p>
+                    <p className={styles.cardText}>
+                        {conversation?.autoReleaseAt
+                            ? `The buyer confirmed delivery. Your payment is released automatically at ${formatDateTime(conversation.autoReleaseAt)}, unless the buyer raises a dispute before then.`
+                            : "The buyer confirmed delivery. Your payment is released after the dispute window, unless the buyer raises a dispute."}
+                    </p>
+                    {renderPackingPhoto()}
+                </div>
+            );
+        }
+
+        if (stage === "released") {
+            return (
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Payment released to you</p>
+                    <p className={styles.cardText}>The money is on its way to your bank account. It can take a little time to show.</p>
+                </div>
+            );
+        }
+
+        if (stage === "refunded") {
+            return (
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Refunded to the buyer</p>
+                    <p className={styles.cardText}>
+                        {conversation?.cancelReason ? `Reason: ${conversation.cancelReason}. ` : ""}
+                        This order was refunded, so no payment comes to you.
+                    </p>
+                </div>
+            );
+        }
+
         return null;
+    };
+
+    const renderDisputeSection = () => {
+        if (!dispute?.raisedAt) return null;
+
+        return (
+            <div className={styles.card}>
+                <p className={styles.cardTitle}>{isDisputed ? "Dispute" : "Dispute history"}</p>
+                <p className={styles.cardText}>
+                    {DISPUTE_CATEGORY_LABELS[dispute.category] || "Dispute"} · opened {formatDateTime(dispute.raisedAt)} by the {dispute.raisedBy}
+                </p>
+                <p className={styles.cardText}>{dispute.reason}</p>
+
+                {isDisputed ? (
+                    <p className={styles.noteText}>
+                        The payment stays on hold. You, the buyer and MoonStore support can all write below. Please be polite and add photos if they help.
+                    </p>
+                ) : null}
+
+                {!isDisputed && dispute.resolvedAt ? (
+                    <p className={styles.noteText}>
+                        {dispute.resolution === "refunded_to_buyer"
+                            ? "Resolved: refunded to the buyer."
+                            : dispute.resolution === "released_to_seller"
+                                ? "Resolved: paid to you."
+                                : "This dispute is closed."}
+                    </p>
+                ) : null}
+
+                <div className={styles.chatList}>
+                    {disputeMessages.map((msg) => renderChatMessage(msg))}
+                    <div ref={chatEndRef} />
+                </div>
+
+                {isDisputed ? (
+                    <div className={styles.inputBar}>
+                        {imagePreview ? (
+                            <div className={styles.imagePreviewBox}>
+                                <img src={imagePreview} alt="preview" className={styles.previewThumb} />
+                                <span className={styles.previewLabel}>Ready to send</span>
+                                <button
+                                    className={styles.cancelPreviewBtn}
+                                    onClick={() => {
+                                        setImagePreview(null);
+                                        setPendingImage(null);
+                                    }}
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        ) : null}
+
+                        <div className={styles.inputRow}>
+                            <input
+                                type="file"
+                                accept="image/*"
+                                ref={fileInputRef}
+                                onChange={handleImageChange}
+                                className={styles.hiddenFileInput}
+                            />
+                            <div className={styles.inputWrapper}>
+                                <button
+                                    className={styles.imageBtn}
+                                    onClick={handleImagePick}
+                                    disabled={sending}
+                                    title="Send image"
+                                >
+                                    <GrAttachment size={18} color="#000000" />
+                                </button>
+                                <textarea
+                                    className={styles.input}
+                                    value={input}
+                                    onChange={(e) => setInput(e.target.value)}
+                                    onKeyDown={handleKeyDown}
+                                    placeholder="Type a message..."
+                                    rows={1}
+                                />
+                            </div>
+                            <button className={styles.sendBtn} onClick={handleSendAll} disabled={sending}>
+                                <IoSend size={18} color="#fff" />
+                            </button>
+                        </div>
+                    </div>
+                ) : null}
+
+                {canCancelDispute ? (
+                    <button className={styles.dangerBtn} onClick={handleCancelDispute}>
+                        Cancel my dispute
+                    </button>
+                ) : null}
+            </div>
+        );
     };
 
     return (
         <div className={styles.page}>
-        {stageBannerText() ? (
-                <div className={styles.paidBanner}>{stageBannerText()}</div>
-            ) : null}
-
             <div className={styles.header}>
-                <button className={styles.backBtn} onClick={() => navigate("/dashboard/inbox")}>←</button>
+                <button className={styles.backBtn} onClick={() => navigate("/dashboard/inbox")}>
+                    ←
+                </button>
+                <span className={styles.headerTitle}>Order #{orderNumber}</span>
+            </div>
 
-                <div className={styles.headerInfo}>
-                    <span className={styles.productName}>
-                        {conversation?.productIds?.[0]?.name || "Order"}
-                    </span>
+            <div className={styles.content}>
+                <div className={styles.card}>
+                    <div className={styles.orderTop}>
+                        <div>
+                            <p className={styles.orderNumber}>Order #{orderNumber}</p>
+                            <p className={styles.orderMeta}>
+                                Paid {formatDate(conversation?.paidAt)} · {formatMoney(orderTotal)}
+                            </p>
+                        </div>
+                        <span className={`${styles.statusPill} ${getStatusClass()}`}>{getStatusLine()}</span>
+                    </div>
+
+                    {renderTracker()}
                 </div>
 
-                {(isPaid && conversation?.orderStage === "shipped" || conversation?.orderStage === "delivered") ? (
-    <button className={styles.disputeBtn} onClick={() => setShowDisputeModal(true)}>
-        Dispute
-    </button>
-) : null}
+                {renderActionCard()}
 
-{showDisputeModal ? (
-    <div className={styles.modalOverlay}>
-        <div className={styles.modal}>
-            <h3>Raise a Dispute</h3>
-            <p>Tell us what went wrong with this order. The payment will stay on hold while we review.</p>
+                {canRaiseDispute ? (
+                    <button className={styles.dangerBtn} onClick={() => setShowDisputeModal(true)}>
+                        Problem with this order? Raise a dispute
+                    </button>
+                ) : null}
 
-            <p className={styles.fieldLabel}>What went wrong?</p>
-            <select
-                className={styles.selectInput}
-                value={disputeCategory}
-                onChange={(e) => setDisputeCategory(e.target.value)}
-            >
-                <option value="">Choose one</option>
-                <option value="buyer_unreachable">The buyer could not be reached</option>
-                <option value="buyer_refused">The buyer refused the parcel</option>
-                <option value="wrong_address">The address or phone number was wrong</option>
-                <option value="other">Something else</option>
-            </select>
+                {renderDisputeSection()}
 
-            <textarea
-                className={styles.disputeTextarea}
-                value={disputeReason}
-                onChange={(e) => setDisputeReason(e.target.value)}
-                placeholder="Describe the issue. You can send photos in the chat too."
-                rows={4}
-            />
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Items to pack</p>
+                    {items.map((item, index) => (
+                        <div key={`${item.productId || "item"}-${index}`} className={styles.itemRow}>
+                            {item.image ? (
+                                <img src={item.image} alt={item.name} className={styles.itemImg} />
+                            ) : (
+                                <span className={styles.itemImgEmpty}>🛍️</span>
+                            )}
+                            <div className={styles.itemInfo}>
+                                <p className={styles.itemName}>{item.name}</p>
+                                <p className={styles.itemMeta}>
+                                    {[
+                                        item.colors && item.colors.length > 0 ? item.colors.join(", ") : "",
+                                        item.sizes && item.sizes.length > 0 ? item.sizes.join(", ") : "",
+                                        `Qty ${item.quantity}`,
+                                    ].filter(Boolean).join(" · ")}
+                                </p>
+                            </div>
+                            <p className={styles.itemPrice}>{formatMoney(item.price * item.quantity)}</p>
+                        </div>
+                    ))}
+                </div>
 
-            {disputeError ? <p className={styles.linkError}>{disputeError}</p> : null}
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Deliver to</p>
+                    <p className={styles.detailText}>{conversation?.buyerName}</p>
+                    <p className={styles.detailText}>
+                        {[conversation?.deliveryAddress, conversation?.deliveryCity].filter(Boolean).join(", ")}
+                    </p>
+                    {conversation?.deliveryPhone ? (
+                        <a className={styles.callLink} href={`tel:${conversation.deliveryPhone}`}>
+                            Call {conversation.deliveryPhone}
+                        </a>
+                    ) : null}
+                    {zone?.label ? (
+                        <p className={styles.noteText}>
+                            Delivery zone: {zone.label}
+                            {zone.estimatedDays ? ` (about ${zone.estimatedDays} day(s))` : ""}
+                        </p>
+                    ) : null}
+                </div>
 
-            <div className={styles.modalActions}>
-                <button className={styles.cancelBtn} onClick={() => setShowDisputeModal(false)}>
-                    Cancel
-                </button>
-                <button
-                    className={styles.submitDisputeBtn}
-                    onClick={handleRaiseDispute}
-                    disabled={disputeSending}
-                >
-                    {disputeSending ? "Submitting..." : "Submit Dispute"}
-                </button>
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Order summary</p>
+                    <div className={styles.summaryRow}>
+                        <span>Items</span>
+                        <span>{formatMoney(itemsTotal)}</span>
+                    </div>
+                    <div className={styles.summaryRow}>
+                        <span>Delivery</span>
+                        <span>{formatMoney(deliveryFee)}</span>
+                    </div>
+                    <div className={`${styles.summaryRow} ${styles.summaryTotal}`}>
+                        <span>Buyer paid</span>
+                        <span>{formatMoney(orderTotal)}</span>
+                    </div>
+                </div>
             </div>
-            {disputeSent ? <p className={styles.disputeSuccess}>Dispute submitted. Our team will review this order.</p> : null}
-        </div>
-    </div>
-) : null}
 
-{conversation?.orderStage === "disputed" && conversation?.dispute?.raisedBy === "seller" ? (
-    <button className={styles.cancelDisputeBtn} onClick={handleCancelDispute}>
-        Cancel Dispute
-    </button>
-) : null}
-
-            {showShipConfirm ? (
+            {popup ? (
                 <div className={styles.modalOverlay}>
                     <div className={styles.modal}>
-                        <h3>Mark as Shipped?</h3>
-                        <p>Only confirm if you have handed this order to a rider or courier, with the parcel code written on the parcel. The buyer will be told by SMS and email, and sees your delivery person's number. Marking an order shipped when it hasn't been is your responsibility.</p>
+                        <h3>{popup.title}</h3>
+                        <p>{popup.text}</p>
+                        <div className={styles.modalActions}>
+                            <button className={styles.okBtn} onClick={() => setPopup(null)}>
+                                OK
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
+
+            {showShipModal ? (
+                <div className={styles.modalOverlay}>
+                    <div className={styles.modal}>
+                        <h3>Mark as shipped</h3>
+                        <p>
+                            Only continue if you have handed this order to a rider or courier, with the parcel code written on the parcel. The buyer is told by SMS and email and sees the delivery person's number. Marking an order shipped when it is not is your responsibility.
+                        </p>
                         <input
-                            className={styles.riderInput}
+                            className={styles.textInput}
                             type="text"
                             placeholder="Delivery person's name (optional)"
                             value={riderName}
@@ -507,20 +881,38 @@ const [disputeSent, setDisputeSent] = useState(false);
                             onChange={(e) => setRiderName(e.target.value)}
                         />
                         <input
-                            className={styles.riderInput}
+                            className={styles.textInput}
                             type="tel"
                             placeholder="Delivery person's phone number"
                             value={riderPhone}
                             maxLength={16}
                             onChange={(e) => setRiderPhone(e.target.value)}
                         />
-                        {shipError ? <p className={styles.linkError}>{shipError}</p> : null}
+
+                        <p className={styles.fieldLabel}>Photo of the packed parcel (required)</p>
+                        <input
+                            type="file"
+                            accept="image/*"
+                            ref={packingInputRef}
+                            onChange={handlePackingPhotoChange}
+                            className={styles.hiddenFileInput}
+                        />
+                        {packingPhoto ? (
+                            <img src={packingPhoto} alt="packed parcel" className={styles.packingThumb} />
+                        ) : null}
+                        <button
+                            className={styles.secondaryBtn}
+                            onClick={() => packingInputRef.current.click()}
+                        >
+                            {packingPhoto ? "Change photo" : "Take or choose a photo"}
+                        </button>
+
                         <div className={styles.modalActions}>
-                            <button className={styles.cancelBtn} onClick={() => setShowShipConfirm(false)}>
+                            <button className={styles.cancelBtn} onClick={closeShipModal}>
                                 Cancel
                             </button>
                             <button
-                                className={styles.confirmShipBtn}
+                                className={styles.okBtn}
                                 onClick={handleMarkShipped}
                                 disabled={shipping}
                             >
@@ -531,106 +923,59 @@ const [disputeSent, setDisputeSent] = useState(false);
                 </div>
             ) : null}
 
+            {showDisputeModal ? (
+                <div className={styles.modalOverlay}>
+                    <div className={styles.modal}>
+                        <h3>Raise a dispute</h3>
+                        <p>Tell us what went wrong with this order. The payment stays on hold while we review.</p>
 
-            {conversation?.deliveryPin && (conversation?.orderStage === "payment_held" || conversation?.orderStage === "shipped") ? (
-                    <div className={styles.parcelCard}>
-                        <p className={styles.parcelLabel}>Parcel code</p>
-                        <p className={styles.parcelValue}>{conversation.deliveryPin}</p>
-                        <p className={styles.parcelHint}>
-                            Write this code on the parcel with the buyer's name and phone number. The buyer checks that it matches before taking the parcel. Send a photo of the packed parcel here to protect yourself if there is a dispute.
-                        </p>
-                    </div>
-                ) : null}
-           
-            </div>
-
-
-
-            <div className={styles.messages}>
-                {messages?.map((msg) => renderMessage(msg))}
-                <div ref={bottomRef} />
-            </div>
-
-
-            <div className={styles.bottomBar}>
-
-                     {conversation?.orderStage === "payment_held" ? (
-                       <>
-                           <button
-                               className={styles.generateBtn}
-                               onClick={() => setShowShipConfirm(true)}
-                           >
-                               📦 Mark as Shipped
-                           </button>
-                           <button
-                               className={styles.cancelOrderBtn}
-                               onClick={() => setShowCancel(true)}
-                           >
-                               Cancel order
-                           </button>
-                       </>
-                   ) : null}         
-
-                {imageError ? <p className={styles.imageError}>{imageError}</p> : null}
-
-                {imagePreview ? (
-                    <div className={styles.imagePreviewBox}>
-                        <img src={imagePreview} alt="preview" className={styles.previewThumb} />
-                        <span className={styles.previewLabel}>Ready to send</span>
-                        <button
-                            className={styles.cancelPreviewBtn}
-                            onClick={() => {
-                                setImagePreview(null);
-                                setPendingImage(null);
-                            }}
+                        <p className={styles.fieldLabel}>What went wrong?</p>
+                        <select
+                            className={styles.selectInput}
+                            value={disputeCategory}
+                            onChange={(e) => setDisputeCategory(e.target.value)}
                         >
-                            ✕
-                        </button>
-                    </div>
-                ) : null}
+                            <option value="">Choose one</option>
+                            <option value="buyer_unreachable">The buyer could not be reached</option>
+                            <option value="buyer_refused">The buyer refused the parcel</option>
+                            <option value="wrong_address">The address or phone number was wrong</option>
+                            <option value="other">Something else</option>
+                        </select>
 
-                <div className={styles.inputRow}>
-                    <input
-                        type="file"
-                        accept="image/*"
-                        ref={fileInputRef}
-                        onChange={handleImageChange}
-                        className={styles.hiddenFileInput}
-                    />
-                    <div className={styles.inputWrapper}>
-                        <button
-                            className={styles.imageBtn}
-                            onClick={handleImagePick}
-                            disabled={sending}
-                            title="Send image"
-                        >
-                            <GrAttachment size={18} color="#000000" />
-                        </button>
                         <textarea
-                            className={styles.input}
-                            value={input}
-                            onChange={(e) => setInput(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            placeholder="Type a message..."
-                            rows={1}
+                            className={styles.reportInput}
+                            value={disputeReason}
+                            onChange={(e) => setDisputeReason(e.target.value)}
+                            placeholder="Describe the issue. You can send photos in the chat after you submit."
+                            rows={4}
                         />
-                    </div>
-                    <button className={styles.sendBtn} onClick={handleSendAll} disabled={sending}>
-                        <IoSend size={18} color="#fff" />
-                    </button>
-                </div>
-            </div>
 
-                {showCancel ? (
-                   <CancelOrderModal
-                       conversationId={conversationId}
-                       onClose={() => setShowCancel(false)}
-                       onDone={() => {
-                           setShowCancel(false);
-                           fetchThread();
-                       }}
-                   />
-               ) : null}
+                        <div className={styles.modalActions}>
+                            <button className={styles.cancelBtn} onClick={() => setShowDisputeModal(false)}>
+                                Cancel
+                            </button>
+                            <button
+                                className={styles.submitBtn}
+                                onClick={handleRaiseDispute}
+                                disabled={disputeSending}
+                            >
+                                {disputeSending ? "Submitting..." : "Submit dispute"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
+
+            {showCancel ? (
+                <CancelOrderModal
+                    conversationId={conversationId}
+                    onClose={() => setShowCancel(false)}
+                    onDone={() => {
+                        setShowCancel(false);
+                        fetchThread();
+                    }}
+                />
+            ) : null}
 
             {fullscreenImage ? (
                 <div className={styles.fullscreenOverlay} onClick={() => setFullscreenImage(null)}>

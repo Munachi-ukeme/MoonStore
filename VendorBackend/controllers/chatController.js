@@ -469,8 +469,10 @@ const getMessages = async (req, res) => {
 
          await verifyEscrowIfStuck(conversation);
 
-        const messages = await Message.find({ conversationId })
-            .sort({ createdAt: 1 }); // oldest first — like any chat app
+        const messages = await Message.find({
+            conversationId,
+            content: { $not: /^📦 Packing photo/ },
+        }).sort({ createdAt: 1 });
 
         const buyerRecord = conversation.buyerEmail
             ? await Buyer.findOne({ email: conversation.buyerEmail.toLowerCase().trim() })
@@ -509,6 +511,11 @@ const getMessagesAsSeller = async (req, res) => {
         // make sure the logged-in seller owns this conversation
         if (conversation.sellerId._id.toString() !== req.seller._id.toString()) {
             return res.status(403).json({ message: "Access denied" });
+        }
+
+        // sellers only see paid orders
+        if (conversation.status !== "paid") {
+            return res.status(404).json({ message: "Conversation not found" });
         }
 
         await verifyEscrowIfStuck(conversation);
@@ -663,19 +670,21 @@ const sendMessage = async (req, res) => {
 // seller sees all conversations — protected route
 const getSellerInbox = async (req, res) => {
     try {
-            const conversations = await Conversation.find({
+        const conversations = await Conversation.find({
             sellerId: req.seller._id,
+            status: "paid",
         })
-            .populate("productIds", "name images")
-            .select("-deliveryPin -deliveryPinAttempts -deliveryPinLockedUntil -checkoutHostedUrl -checkoutSessionId -releaseIdemKey -refundIdemKey -payoutIdemKey -releaseId -refundId -payoutId -buyerSessionId -dispute.answers")
-            .sort({ updatedAt: -1 });
+            .select("orderStage orderedProductSnapshot buyerName amount shippingDetails.deliveryFee shipDeadlineAt paidAt updatedAt")
+            .sort({ updatedAt: -1 })
+            .limit(200)
+            .lean();
 
         res.json({ conversations });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        console.error("getSellerInbox error:", err.message);
+        res.status(500).json({ message: "Could not load orders" });
     }
 };
-
 
 
 const verifyEscrowIfStuck = async (conversation) => {
@@ -893,13 +902,29 @@ const normalizeNigerianPhone = (value) => {
 const markAsShipped = async (req, res) => {
     try {
         const { conversationId } = req.params;
-        const { riderName, riderPhone } = req.body;
+        const { riderName, riderPhone, packingPhoto } = req.body;
 
         const normalizedRiderPhone = normalizeNigerianPhone(riderPhone);
         if (!normalizedRiderPhone) {
             return res.status(400).json({
                 message: "Enter the delivery person's phone number, for example 08012345678",
             });
+        }
+
+        // the packing photo is required and must be a small real image
+        if (
+            typeof packingPhoto !== "string" ||
+            packingPhoto.length > MAX_IMAGE_SIZE_BYTES * 1.5 ||
+            !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(packingPhoto)
+        ) {
+            return res.status(400).json({
+                message: "Please add a photo of the packed parcel",
+            });
+        }
+
+        const photoBytes = Buffer.byteLength(packingPhoto.split(",")[1], "base64");
+        if (photoBytes > MAX_IMAGE_SIZE_BYTES) {
+            return res.status(400).json({ message: "The photo is too large. Maximum size is 300KB." });
         }
 
         const cleanRiderName = typeof riderName === "string" ? riderName.trim().slice(0, 60) : "";
@@ -913,10 +938,6 @@ const markAsShipped = async (req, res) => {
             return res.status(403).json({ message: "Access denied" });
         }
 
-        if (conversation.escrowStatus !== "held") {
-            return res.status(400).json({ message: "This order cannot be marked as shipped right now" });
-        }
-
         if (conversation.cancelledAt) {
             return res.status(400).json({ message: "This order was cancelled" });
         }
@@ -928,19 +949,46 @@ const markAsShipped = async (req, res) => {
         const parcelCode = conversation.deliveryPin || generateParcelCode();
         const windowDays = conversation.shippingDetails?.selectedOption?.estimatedDays || 0;
 
-        conversation.shippedAt = new Date();
-        conversation.orderStage = "shipped";
-        conversation.deliveryPin = parcelCode;
-        conversation.deliveryWindowDays = windowDays;
-        conversation.autoReleaseAt = new Date(
-            Date.now() + windowDays * 24 * 60 * 60 * 1000 + DISPUTE_WINDOW_HOURS * 60 * 60 * 1000
+        // claim the order first, so a double tap cannot ship it twice
+        const claimed = await Conversation.findOneAndUpdate(
+            {
+                _id: conversation._id,
+                sellerId: req.seller._id,
+                escrowStatus: "held",
+                orderStage: "payment_held",
+                shippedAt: null,
+                cancelledAt: null,
+            },
+            {
+                $set: {
+                    shippedAt: new Date(),
+                    packingPhotoAt: new Date(),
+                    orderStage: "shipped",
+                    deliveryPin: parcelCode,
+                    deliveryWindowDays: windowDays,
+                    autoReleaseAt: new Date(
+                        Date.now() + windowDays * 24 * 60 * 60 * 1000 + DISPUTE_WINDOW_HOURS * 60 * 60 * 1000
+                    ),
+                    "shippingDetails.riderName": cleanRiderName,
+                    "shippingDetails.riderPhone": normalizedRiderPhone,
+                },
+            },
+            { new: true }
         );
-        conversation.shippingDetails.riderName = cleanRiderName;
-        conversation.shippingDetails.riderPhone = normalizedRiderPhone;
-        await conversation.save();
+
+        if (!claimed) {
+            return res.status(400).json({ message: "This order cannot be marked as shipped right now" });
+        }
+
+        // the packing photo is saved as evidence. It is NOT sent live, so the buyer never receives it
+        await Message.create({
+            conversationId: claimed._id,
+            sender: "seller",
+            content: `📦 Packing photo\n[img]${packingPhoto}[/img]`,
+        });
 
         const message = await Message.create({
-            conversationId: conversation._id,
+            conversationId: claimed._id,
             sender: "system",
             content: "📦 This order has been marked as shipped. When the parcel arrives, the buyer should check that the parcel code in this chat is written on the parcel, and confirm delivery only once they are holding it.",
         });
@@ -951,18 +999,18 @@ const markAsShipped = async (req, res) => {
             console.error("Socket emit error:", err.message);
         }
 
-               const storeName = req.seller.businessName || "Your seller";
+        const storeName = req.seller.businessName || "Your seller";
 
-        if (conversation.deliveryPhone) {
+        if (claimed.deliveryPhone) {
             sendSms({
-                to: conversation.deliveryPhone,
-                message: `MoonStore: ${storeName.slice(0, 25)} shipped your order. Rider: +${normalizedRiderPhone}. On arrival, open your chat and type your parcel code to confirm. Only when you hold it.`,
+                to: claimed.deliveryPhone,
+                message: `MoonStore: ${storeName.slice(0, 25)} shipped your order. Rider: +${normalizedRiderPhone}. On arrival, open your order and type your parcel code to confirm. Only when you hold it.`,
             }).catch((err) => console.error("Shipping SMS error:", err.message));
         }
 
-        if (conversation.buyerEmail) {
+        if (claimed.buyerEmail) {
             sendBuyerShippedEmail(
-                conversation.buyerEmail,
+                claimed.buyerEmail,
                 storeName,
                 cleanRiderName,
                 normalizedRiderPhone
@@ -971,7 +1019,8 @@ const markAsShipped = async (req, res) => {
 
         res.json({ message: "Marked as shipped" });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        console.error("markAsShipped error:", err.message);
+        res.status(500).json({ message: "Could not mark as shipped" });
     }
 };
 

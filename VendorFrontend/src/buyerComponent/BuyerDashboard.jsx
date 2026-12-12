@@ -44,15 +44,33 @@ const BuyerDashboard = () => {
         loadConversations();
     }, [navigate]);
 
-    const renderBadge = (status) => {
-        if (status === "paid") {
+      const renderBadge = (stage) => {
+        if (stage === "awaiting_payment") {
+            return <span className={`${styles.badge} ${styles.activeBadge}`}>Unpaid</span>;
+        }
+        if (stage === "expired") {
+            return <span className={`${styles.badge} ${styles.greyBadge}`}>Expired</span>;
+        }
+        if (stage === "payment_held") {
             return <span className={`${styles.badge} ${styles.paidBadge}`}>Paid</span>;
         }
-        if (status === "active") {
-            return <span className={`${styles.badge} ${styles.activeBadge}`}>Active</span>;
+        if (stage === "shipped") {
+            return <span className={`${styles.badge} ${styles.newBadge}`}>Shipped</span>;
+        }
+        if (stage === "delivered") {
+            return <span className={`${styles.badge} ${styles.newBadge}`}>Delivered</span>;
+        }
+        if (stage === "released") {
+            return <span className={`${styles.badge} ${styles.paidBadge}`}>Completed</span>;
+        }
+        if (stage === "disputed") {
+            return <span className={`${styles.badge} ${styles.redBadge}`}>Dispute</span>;
+        }
+        if (stage === "refunded") {
+            return <span className={`${styles.badge} ${styles.greyBadge}`}>Refunded</span>;
         }
         return <span className={`${styles.badge} ${styles.newBadge}`}>New</span>;
-    };
+    };  
 
     const renderContent = () => {
         if (loading) {
@@ -84,7 +102,7 @@ const BuyerDashboard = () => {
                             <p className={styles.productName}>{conv.productIds?.[0]?.name}</p>
                         </div>
                         <div className={styles.rowRight}>
-                            {renderBadge(conv.status)}
+                            {renderBadge(conv.orderStage)}
                             <button
                                 className={styles.viewBtn}
                                 onClick={() =>

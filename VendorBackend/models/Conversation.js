@@ -153,6 +153,13 @@ const conversationSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+
+        packingPhotoAt: {
+            type: Date,
+            default: null,
+        },
+
+
         deliveryWindowDays: {
             type: Number,
             default: 0,

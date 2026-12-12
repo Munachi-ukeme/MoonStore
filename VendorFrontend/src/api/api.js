@@ -217,12 +217,12 @@ export const confirmDelivery = async (conversationId, sessionId, pin) => {
   }
 };
 
-export const markOrderShipped = async (conversationId, riderName, riderPhone) => {
+export const markOrderShipped = async (conversationId, riderName, riderPhone, packingPhoto) => {
   try {
     const res = await fetchWithTimeout(`${BASE_URL}/chat/${conversationId}/mark-shipped`, {
       method: "POST",
       headers: getAuthHeaders(),
-      body: JSON.stringify({ riderName, riderPhone }),
+      body: JSON.stringify({ riderName, riderPhone, packingPhoto }),
     });
     const json = await res.json();
     if (!res.ok) return { error: json.message || "Could not mark as shipped" };

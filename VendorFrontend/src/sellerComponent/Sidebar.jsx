@@ -94,7 +94,7 @@ const Sidebar = ({ isOpen, onClose, onToggle, isWide }) => {
                         }
                         onClick={handleLinkClick}
                     >
-                        Inbox
+                        Orders
                     </NavLink>
 
                     <NavLink
