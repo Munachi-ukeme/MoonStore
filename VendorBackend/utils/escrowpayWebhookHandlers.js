@@ -4,19 +4,28 @@ const { markOrderPaid } = require("./markOrderPaid");
 const { restoreStockOnRefund } = require("./restoreStockOnRefund");
 const { payoutToSeller } = require("./escrowActions");
 const { sendAdminAlertEmail } = require("./mailer");
+const { notifyMoneyReleased } = require("./orderNotifications");
 const { getIO } = require("./socket");
+
+const SUPPORT_WHATSAPP = "+2349126664419";
+
+const getModifiedCount = (result) => {
+    return result.modifiedCount !== undefined ? result.modifiedCount : result.nModified;
+};
 
 // release.*, refund.* and payout.* events: object_id is that object's own id.
 // Falls back to the transaction id inside data if we have not saved the id yet.
+// Only plain text ids are accepted, so a forged webhook cannot slip in a database query.
 const findConversationByEvent = async (event, idField) => {
     let conversation = null;
 
-    if (event.object_id) {
+    if (typeof event.object_id === "string") {
         conversation = await Conversation.findOne({ [idField]: event.object_id });
     }
 
-    if (!conversation && event.data && event.data.transaction_id) {
-        conversation = await Conversation.findOne({ escrowTransactionId: event.data.transaction_id });
+    const transactionId = event.data && event.data.transaction_id;
+    if (!conversation && typeof transactionId === "string") {
+        conversation = await Conversation.findOne({ escrowTransactionId: transactionId });
     }
 
     return conversation;
@@ -37,7 +46,7 @@ const postSystemMessage = async (conversation, content) => {
 };
 
 const handleTransactionFunded = async (event) => {
-    if (!event.object_id) return;
+    if (typeof event.object_id !== "string") return;
 
     const conversation = await Conversation.findOne({ escrowTransactionId: event.object_id });
     if (!conversation) return;
@@ -49,16 +58,27 @@ const handleReleaseCompleted = async (event) => {
     const conversation = await findConversationByEvent(event, "releaseId");
     if (!conversation || conversation.escrowStatus === "released") return;
 
-    conversation.escrowStatus = "released";
-    conversation.orderStage = "released";
-    conversation.releasedAt = new Date();
-    conversation.releaseRetryPending = false;
-    await conversation.save();
+    // claim it in one database step, so a repeated webhook cannot send the messages twice
+    const claim = await Conversation.updateOne(
+        { _id: conversation._id, escrowStatus: { $ne: "released" } },
+        {
+            $set: {
+                escrowStatus: "released",
+                orderStage: "released",
+                releasedAt: new Date(),
+                releaseRetryPending: false,
+            },
+        }
+    );
+
+    if (getModifiedCount(claim) !== 1) return;
 
     await postSystemMessage(
         conversation,
         "✅ Funds have been released. The seller's payment to their bank account is now being processed."
     );
+
+    notifyMoneyReleased(conversation);
 
     // the release only credits MoonStore's wallet; this pays the seller's bank account
     try {
@@ -80,21 +100,30 @@ const handleRefundCompleted = async (event) => {
     const conversation = await findConversationByEvent(event, "refundId");
     if (!conversation || conversation.escrowStatus === "refunded") return;
 
-    conversation.refundRetryPending = false;
-
     // if a release also exists, this was a split dispute: the buyer got a
     // partial refund and the final status is decided by the release
     const isSplit = !!conversation.releaseId;
 
     if (isSplit) {
+        conversation.refundRetryPending = false;
         await conversation.save();
         await postSystemMessage(conversation, "Your share of the refund has been sent back to you.");
         return;
     }
 
-    conversation.escrowStatus = "refunded";
-    conversation.orderStage = "refunded";
-    await conversation.save();
+    // claim it in one database step, so stock is only restored once
+    const claim = await Conversation.updateOne(
+        { _id: conversation._id, escrowStatus: { $ne: "refunded" } },
+        {
+            $set: {
+                escrowStatus: "refunded",
+                orderStage: "refunded",
+                refundRetryPending: false,
+            },
+        }
+    );
+
+    if (getModifiedCount(claim) !== 1) return;
 
     await restoreStockOnRefund(conversation);
     await postSystemMessage(conversation, "This order has been refunded. Your money has been sent back to you.");
@@ -125,9 +154,13 @@ const handlePayoutCompleted = async (event) => {
     const conversation = await findConversationByEvent(event, "payoutId");
     if (!conversation || conversation.payoutStatus === "completed") return;
 
-    conversation.payoutStatus = "completed";
-    conversation.payoutRetryPending = false;
-    await conversation.save();
+    // claim it in one database step, so a repeated webhook cannot post the message twice
+    const claim = await Conversation.updateOne(
+        { _id: conversation._id, payoutStatus: { $ne: "completed" } },
+        { $set: { payoutStatus: "completed", payoutRetryPending: false } }
+    );
+
+    if (getModifiedCount(claim) !== 1) return;
 
     await postSystemMessage(conversation, "✅ The seller's payment has been sent to their bank account. This order is complete.");
 };
@@ -151,14 +184,14 @@ const handleAdminAlertEvent = async (event) => {
 
 // a payment smaller than required: stop the buyer from paying again and tell the admin
 const handlePartialFunding = async (event) => {
-    if (!event.object_id) return;
+    if (typeof event.object_id !== "string") return;
 
     const conversation = await Conversation.findOne({ escrowTransactionId: event.object_id });
     if (!conversation || conversation.status === "paid") return;
 
     await postSystemMessage(
         conversation,
-        "⚠️ We received a payment that is less than the amount required, so this order is not confirmed yet. Please do not send more money. Contact MoonStore support on WhatsApp +2348152905325 and we will sort it out."
+        `⚠️ We received a payment that is less than the amount required, so this order is not confirmed yet. Please do not send more money. Contact MoonStore support on WhatsApp ${SUPPORT_WHATSAPP} and we will sort it out.`
     );
 
     await sendAdminAlertEmail(
@@ -171,7 +204,7 @@ const handlePartialFunding = async (event) => {
 const handleChargeFailed = async (event) => {
     const transactionId = event.data && event.data.transaction_id;
 
-    if (!transactionId) {
+    if (typeof transactionId !== "string") {
         await handleAdminAlertEvent(event);
         return;
     }
@@ -181,7 +214,7 @@ const handleChargeFailed = async (event) => {
 
     await postSystemMessage(
         conversation,
-        "⚠️ A transfer to your payment account was not accepted. This usually means the amount was different from the exact amount required. Please do not send it again. Contact MoonStore support on WhatsApp +2348152905325 with your transfer receipt."
+        `⚠️ A transfer to your payment account was not accepted. This usually means the amount was different from the exact amount required. Please do not send it again. Contact MoonStore support on WhatsApp ${SUPPORT_WHATSAPP} with your transfer receipt.`
     );
 
     await sendAdminAlertEmail(

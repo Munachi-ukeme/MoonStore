@@ -44,7 +44,8 @@ router.post("/escrowpay", async (req, res) => {
         const providedSignature = signaturePart.split("=")[1] || "";
 
         const now = Math.floor(Date.now() / 1000);
-        if (Math.abs(now - Number(timestamp)) > SIGNATURE_TOLERANCE_SECONDS) {
+        const timestampNumber = Number(timestamp);
+        if (!Number.isFinite(timestampNumber) || Math.abs(now - timestampNumber) > SIGNATURE_TOLERANCE_SECONDS) {
             return res.status(401).json({ message: "Signature timestamp too old" });
         }
 

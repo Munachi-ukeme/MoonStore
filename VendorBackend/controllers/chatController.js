@@ -11,7 +11,7 @@ const Buyer = require("../models/Buyer");
 const BuyerLoginToken = require("../models/BuyerLoginToken");
 
 //Utils
-const { sendSellerNewChatEmail, sendAdminAlertEmail, sendBuyerLoginLinkEmail, sendBuyerShippedEmail, sendBuyerOrderCancelledEmail} = require("../utils/mailer");
+const { sendAdminAlertEmail, sendBuyerLoginLinkEmail, sendBuyerShippedEmail, sendBuyerOrderCancelledEmail } = require("../utils/mailer");
 const { getIO } = require("../utils/socket");
 const { sendSms } = require("../utils/termii");
 const { setupEscrowPaymentForConversation, buildPaymentMessage } = require("../utils/setupEscrowPayment");
@@ -24,6 +24,8 @@ const { refundFunds, getFullAmountMinor } = require("../utils/escrowActions");
 const { isBuyerBlocked } = require("../utils/strikes");
 const { generateParcelCode } = require("../utils/parcelCode");
 const { removeInternalFields } = require("../utils/conversationView");
+const { DISPUTE_WINDOW_HOURS } = require("../utils/orderConfig");
+const { notifyDeliveryConfirmed } = require("../utils/orderNotifications");
 
 
 const MAX_IMAGE_SIZE_BYTES = parseInt(process.env.MAX_IMAGE_SIZE_BYTES, 10);
@@ -431,21 +433,6 @@ const startConversation = async (req, res) => {
             });
         }
 
-        const productNames = products.map((p) => p.name);
-        sendSellerNewChatEmail(
-            seller.email,
-            seller.businessName,
-            productNames
-        ).catch((err) => console.error("Email error:", err.message));
-
-        try {
-            getIO().to(seller._id.toString()).emit("new_conversation", {
-                conversationId: conversation?._id,
-            });
-        } catch (err) {
-            console.error("Socket emit error:", err.message);
-        }
-
         res.status(201).json({
             conversation: { _id: conversation?._id },
             message: "Conversation started",
@@ -657,43 +644,6 @@ const sendMessage = async (req, res) => {
             conversation.buyerLastMessageAt = new Date();
         }
 
-               // seller reply notification: if the buyer has been away over 5 minutes, tell them by email and SMS.
-        // at most one alert every 30 minutes, so several seller messages in a row don't cost several SMS
-        if (sender === "seller" && conversation.buyerLastMessageAt) {
-            const fiveMinutes = 5 * 60 * 1000;
-            const thirtyMinutes = 30 * 60 * 1000;
-
-            const buyerAway = Date.now() - conversation.buyerLastMessageAt.getTime() > fiveMinutes;
-            const recentlyNotified =
-                conversation.lastBuyerNotifiedAt &&
-                Date.now() - conversation.lastBuyerNotifiedAt.getTime() < thirtyMinutes;
-
-            if (buyerAway && !recentlyNotified) {
-                const seller = await Seller.findById(conversation.sellerId);
-
-                if (seller) {
-                    conversation.lastBuyerNotifiedAt = new Date();
-
-                    if (conversation.buyerEmail) {
-                        const { sendBuyerReplyEmail } = require("../utils/mailer");
-                        sendBuyerReplyEmail(
-                            conversation.buyerEmail,
-                            seller.businessName,
-                            seller.slug,
-                            conversation.buyerSessionId
-                        ).catch((err) => console.error("Reply email error:", err.message));
-                    }
-
-                    if (conversation.deliveryPhone) {
-                        sendSms({
-                            to: conversation.deliveryPhone,
-                            message: `MoonStore: ${seller.businessName.slice(0, 25)} replied to your order. Open moonstore.ng/my-orders to read it.`,
-                        }).catch((err) => console.error("Reply SMS error:", err.message));
-                    }
-                }
-            }
-        }
-
         await conversation.save();
 
         try {
@@ -814,6 +764,10 @@ const verifyBuyerIdentity = async (req, res) => {
 
         if (conversation.buyerSessionId !== sessionId) {
             return res.status(403).json({ message: "Access denied" });
+        }
+
+        if (conversation.orderStage === "expired") {
+            return res.status(400).json({ message: "This order has expired. Please place the order again." });
         }
 
         if (!conversation.buyerEmail) {
@@ -979,7 +933,7 @@ const markAsShipped = async (req, res) => {
         conversation.deliveryPin = parcelCode;
         conversation.deliveryWindowDays = windowDays;
         conversation.autoReleaseAt = new Date(
-            Date.now() + windowDays * 24 * 60 * 60 * 1000 + 48 * 60 * 60 * 1000
+            Date.now() + windowDays * 24 * 60 * 60 * 1000 + DISPUTE_WINDOW_HOURS * 60 * 60 * 1000
         );
         conversation.shippingDetails.riderName = cleanRiderName;
         conversation.shippingDetails.riderPhone = normalizedRiderPhone;
@@ -1066,7 +1020,7 @@ const confirmDelivery = async (req, res) => {
 
         conversation.deliveredAt = new Date();
         conversation.orderStage = "delivered";
-        conversation.autoReleaseAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+        conversation.autoReleaseAt = new Date(Date.now() + DISPUTE_WINDOW_HOURS * 60 * 60 * 1000);
         conversation.releaseReminderSentAt = null;
         conversation.deliveryPinAttempts = 0;
         await conversation.save();
@@ -1074,7 +1028,7 @@ const confirmDelivery = async (req, res) => {
         const message = await Message.create({
             conversationId: conversation._id,
             sender: "system",
-            content: "✅ Delivery confirmed. You have 48 hours to raise a dispute if there's an issue.",
+            content: `✅ Delivery confirmed. You have ${DISPUTE_WINDOW_HOURS} hours to raise a dispute if there's an issue.`,
         });
 
         try {
@@ -1083,6 +1037,7 @@ const confirmDelivery = async (req, res) => {
             console.error("Socket emit error:", err.message);
         }
 
+        notifyDeliveryConfirmed(conversation);
         res.json({ message: "Delivery confirmed" });
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -1283,6 +1238,10 @@ const refreshPaymentDetails = async (req, res) => {
             return res.json({ paid: true });
         }
 
+        if (conversation.orderStage === "expired") {
+            return res.status(400).json({ message: "This order has expired. Please place the order again." });
+        }
+
         const bufferMs = 60 * 1000;
 
         if (conversation.paymentExpiresAt && conversation.paymentExpiresAt.getTime() > Date.now() + bufferMs) {
@@ -1370,6 +1329,10 @@ const requestConfirmLink = async (req, res) => {
             return res.status(403).json({ message: "Access denied" });
         }
 
+        if (conversation.orderStage === "expired") {
+            return res.status(400).json({ message: "This order has expired. Please place the order again." });
+        }
+
         if (conversation.escrowTransactionId || !conversation.buyerEmail) {
             return res.status(400).json({ message: "Nothing to confirm for this order" });
         }
@@ -1435,6 +1398,10 @@ const continuePayment = async (req, res) => {
 
         if (conversation.buyerSessionId !== sessionId) {
             return res.status(403).json({ message: "Access denied" });
+        }
+
+        if (conversation.orderStage === "expired") {
+            return res.status(400).json({ message: "This order has expired. Please place the order again." });
         }
 
         if (conversation.escrowTransactionId) {

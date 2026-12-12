@@ -413,7 +413,7 @@ const [disputeSent, setDisputeSent] = useState(false);
             return "✓ Payment received and held safely. Please ship the order.";
         }
         if (stage === "shipped") return "📦 Shipped. Waiting for the buyer to confirm delivery.";
-        if (stage === "delivered") return "✓ Delivery confirmed. Payment is released to you after the 48-hour dispute window.";
+        if (stage === "delivered") return "✓ Delivery confirmed. Payment is released to you after the 24-hour dispute window.";
         if (stage === "released") return "✓ Payment has been released to you.";
         if (stage === "disputed") return "⚠️ This order is under dispute. MoonStore support will review it.";
         if (stage === "refunded") return "This order was refunded to the buyer.";

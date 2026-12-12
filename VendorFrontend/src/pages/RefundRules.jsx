@@ -21,7 +21,7 @@ const SECTIONS = [
         "p": [
             "When the seller ships, you get an email and an SMS. Your 4-digit parcel code appears in your chat.",
             "Only after the parcel is in your hands, type the code in the chat to confirm delivery. Never give the code to anyone before you are holding your parcel.",
-            "If you do nothing, the order is released to the seller automatically once the delivery time plus 48 hours has passed. You get a reminder before this happens, and you can raise a problem any time before then."
+            "If you do nothing, the order is released to the seller automatically once the delivery time plus 24 hours has passed. You get a reminder before this happens, and you can raise a problem any time before then."
         ]
     },
     {

@@ -58,6 +58,8 @@ const releaseFunds = async (conversation, amountMinor, reason) => {
     }
 
 
+    const releaseId = result.data && result.data.data && result.data.data.id;
+
     if (!releaseId) {
         console.error("Release created but no id found in the response:", JSON.stringify(result.data));
         return { ok: false, detail: result.data };
@@ -106,6 +108,8 @@ const refundFunds = async (conversation, amountMinor, reason) => {
         return { ok: false, detail: result.data };
     }
 
+
+    const refundId = result.data && result.data.data && result.data.data.id;
 
     if (!refundId) {
         console.error("Refund created but no id found in the response:", JSON.stringify(result.data));

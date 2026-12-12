@@ -12,6 +12,7 @@ const { sendSms } = require("./termii");
 const { hasActiveEscrow } = require("./hasActiveEscrow");
 const { retryRelease, retryRefund, retryPayout } = require("./escrowpay");
 const { getFullAmountMinor, releaseFunds, refundFunds, payoutToSeller } = require("./escrowActions");
+const { SHIP_DEADLINE_HOURS, UNPAID_EXPIRY_HOURS } = require("./orderConfig");
 const {
     sendLowStockEmail,
     sendInactivityWarningEmail,
@@ -24,17 +25,18 @@ const {
 } = require("./mailer");
 
 const MAX_RETRIES = 5;
+const HOUR_MS = 60 * 60 * 1000;
 
 const startCronJobs = () => {
 
-    // ── Job 1: hourly — release funds once the delivery window + 48h buffer has passed ──
-    cron.schedule("0 * * * *", async () => {
+    // ── every 15 minutes: release funds once the delivery window and the dispute window have passed ──
+    cron.schedule("*/15 * * * *", async () => {
         try {
             const dueForRelease = await Conversation.find({
                 escrowStatus: "held",
                 releaseId: null,
                 autoReleaseAt: { $ne: null, $lte: new Date() },
-            });
+            }).limit(100);
 
             for (const conversation of dueForRelease) {
                 const result = await releaseFunds(
@@ -52,7 +54,7 @@ const startCronJobs = () => {
         }
     });
 
-    // ── Job 2: hourly — refund the buyer if the seller never marked shipped within 48h ──
+    // ── hourly: refund the buyer if the seller never marked shipped in time ──
     cron.schedule("0 * * * *", async () => {
         try {
             const dueForShipRefund = await Conversation.find({
@@ -60,13 +62,13 @@ const startCronJobs = () => {
                 shippedAt: null,
                 refundId: null,
                 shipDeadlineAt: { $ne: null, $lte: new Date() },
-            });
+            }).limit(100);
 
             for (const conversation of dueForShipRefund) {
                 const result = await refundFunds(
                     conversation,
                     getFullAmountMinor(conversation),
-                    "Seller did not ship within 48 hours"
+                    `Seller did not ship within ${SHIP_DEADLINE_HOURS} hours`
                 );
 
                 if (!result.ok && !result.skipped) {
@@ -78,92 +80,109 @@ const startCronJobs = () => {
         }
     });
 
+    // ── every 30 minutes: expire orders that were never paid ──
+    cron.schedule("*/30 * * * *", async () => {
+        try {
+            const cutoff = new Date(Date.now() - UNPAID_EXPIRY_HOURS * HOUR_MS);
 
-
-// clears the "retry pending" flag before retrying; if the retry fails again,
-// EscrowPay's webhook sets the flag back. After MAX_RETRIES the admin gets an email.
-const retryStuck = async ({ pendingField, countField, idField, noun, verb, retryFn }) => {
-    const stuck = await Conversation.find({
-        [pendingField]: true,
-        [idField]: { $ne: null },
+            await Conversation.updateMany(
+                {
+                    status: "active",
+                    orderStage: "awaiting_payment",
+                    escrowStatus: "pending",
+                    createdAt: { $lt: cutoff },
+                },
+                { $set: { orderStage: "expired", expiredAt: new Date() } }
+            );
+        } catch (err) {
+            console.error("Unpaid-order expiry cron failed:", err.message);
+        }
     });
 
-    for (const conversation of stuck) {
-        if (conversation[countField] >= MAX_RETRIES) {
+    // clears the "retry pending" flag before retrying; if the retry fails again,
+    // EscrowPay's webhook sets the flag back. After MAX_RETRIES the admin gets an email.
+    const retryStuck = async ({ pendingField, countField, idField, noun, verb, retryFn }) => {
+        const stuck = await Conversation.find({
+            [pendingField]: true,
+            [idField]: { $ne: null },
+        }).limit(100);
+
+        for (const conversation of stuck) {
+            if (conversation[countField] >= MAX_RETRIES) {
+                conversation[pendingField] = false;
+                await conversation.save();
+                await sendAdminAlertEmail(
+                    `A ${noun} is stuck`,
+                    `Order ${conversation._id} failed to ${verb} after ${MAX_RETRIES} retries. Please handle it manually in the EscrowPay dashboard.`
+                );
+                continue;
+            }
+
+            conversation[countField] += 1;
             conversation[pendingField] = false;
             await conversation.save();
-            await sendAdminAlertEmail(
-                `A ${noun} is stuck`,
-                `Order ${conversation._id} failed to ${verb} after ${MAX_RETRIES} retries. Please handle it manually in the EscrowPay dashboard.`
-            );
-            continue;
-        }
 
-        conversation[countField] += 1;
-        conversation[pendingField] = false;
-        await conversation.save();
+            const result = await retryFn(conversation[idField]);
 
-        const result = await retryFn(conversation[idField]);
-
-        // skipped means EscrowPay says it is no longer in a retryable state, so leave it alone
-        if (!result.ok && !result.skipped) {
-            conversation[pendingField] = true;
-            await conversation.save();
-        }
-    }
-};
-
-// ── every 30 minutes: pay sellers whose release completed but payout never started,
-// then retry releases, refunds and payouts that EscrowPay reported as failed ──
-cron.schedule("*/30 * * * *", async () => {
-    try {
-        const needPayout = await Conversation.find({
-            escrowStatus: "released",
-            releaseId: { $ne: null },
-            payoutId: null,
-            payoutStatus: { $ne: "below_minimum" },
-        });
-
-        for (const conversation of needPayout) {
-            const result = await payoutToSeller(conversation._id);
-
+            // skipped means EscrowPay says it is no longer in a retryable state, so leave it alone
             if (!result.ok && !result.skipped) {
-                console.error("Payout start failed for", conversation._id, result.detail || result.error);
+                conversation[pendingField] = true;
+                await conversation.save();
             }
         }
+    };
 
-        await retryStuck({
-            pendingField: "releaseRetryPending",
-            countField: "releaseRetryCount",
-            idField: "releaseId",
-            noun: "release",
-            verb: "release",
-            retryFn: retryRelease,
-        });
+    // ── every 30 minutes: pay sellers whose release completed but payout never started,
+    // then retry releases, refunds and payouts that EscrowPay reported as failed ──
+    cron.schedule("*/30 * * * *", async () => {
+        try {
+            const needPayout = await Conversation.find({
+                escrowStatus: "released",
+                releaseId: { $ne: null },
+                payoutId: null,
+                payoutStatus: { $ne: "below_minimum" },
+            }).limit(100);
 
-        await retryStuck({
-            pendingField: "refundRetryPending",
-            countField: "refundRetryCount",
-            idField: "refundId",
-            noun: "refund",
-            verb: "refund",
-            retryFn: retryRefund,
-        });
+            for (const conversation of needPayout) {
+                const result = await payoutToSeller(conversation._id);
 
-        await retryStuck({
-            pendingField: "payoutRetryPending",
-            countField: "payoutRetryCount",
-            idField: "payoutId",
-            noun: "payout",
-            verb: "pay out",
-            retryFn: retryPayout,
-        });
-    } catch (err) {
-        console.error("Payout/retry cron failed:", err.message);
-    }
-});
+                if (!result.ok && !result.skipped) {
+                    console.error("Payout start failed for", conversation._id, result.detail || result.error);
+                }
+            }
 
-    // ── Job 5: Daily low-stock check ──
+            await retryStuck({
+                pendingField: "releaseRetryPending",
+                countField: "releaseRetryCount",
+                idField: "releaseId",
+                noun: "release",
+                verb: "release",
+                retryFn: retryRelease,
+            });
+
+            await retryStuck({
+                pendingField: "refundRetryPending",
+                countField: "refundRetryCount",
+                idField: "refundId",
+                noun: "refund",
+                verb: "refund",
+                retryFn: retryRefund,
+            });
+
+            await retryStuck({
+                pendingField: "payoutRetryPending",
+                countField: "payoutRetryCount",
+                idField: "payoutId",
+                noun: "payout",
+                verb: "pay out",
+                retryFn: retryPayout,
+            });
+        } catch (err) {
+            console.error("Payout/retry cron failed:", err.message);
+        }
+    });
+
+    // ── daily low-stock check ──
     cron.schedule("0 8 * * *", async () => {
         console.log("Running daily low-stock check...");
 
@@ -196,7 +215,7 @@ cron.schedule("*/30 * * * *", async () => {
         }
     });
 
-    // ── Job 6: Warn sellers who've been inactive for 87 days ──
+    // ── warn sellers who have been inactive for 87 days ──
     cron.schedule("48 17 * * *", async () => {
         console.log("Running 87-day inactivity warning check...");
 
@@ -239,7 +258,7 @@ cron.schedule("*/30 * * * *", async () => {
         }
     });
 
-    // ── Job 7: Deactivate stores inactive for 90+ days ──
+    // ── deactivate stores inactive for 90+ days ──
     cron.schedule("0 10 * * *", async () => {
         console.log("Running 90-day auto-deactivation check...");
 
@@ -292,7 +311,7 @@ cron.schedule("*/30 * * * *", async () => {
         }
     });
 
-    // ── Job 8: Permanently delete stores 7+ days after deactivation ──
+    // ── permanently delete stores 7+ days after deactivation ──
     cron.schedule("0 11 * * *", async () => {
         console.log("Running 7-day post-deactivation deletion check...");
 
@@ -348,95 +367,97 @@ cron.schedule("*/30 * * * *", async () => {
     });
 
     // ── every day at 9am: remind the admin about disputes open for more than 3 days ──
-cron.schedule("0 9 * * *", async () => {
-    try {
-        const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+    cron.schedule("0 9 * * *", async () => {
+        try {
+            const threeDaysAgo = new Date(Date.now() - 3 * 24 * HOUR_MS);
 
-        const openDisputes = await Conversation.find({
-            escrowStatus: "disputed",
-            "dispute.raisedAt": { $lt: threeDaysAgo },
-        }).select("_id");
+            const openDisputes = await Conversation.find({
+                escrowStatus: "disputed",
+                "dispute.raisedAt": { $lt: threeDaysAgo },
+            }).select("_id");
 
-        if (openDisputes.length === 0) return;
+            if (openDisputes.length === 0) return;
 
-        await sendAdminAlertEmail(
-            `${openDisputes.length} dispute(s) open for more than 3 days`,
-            `Order ids: ${openDisputes.map((c) => c._id).join(", ")}. Please review them in the admin dispute page.`
-        );
-    } catch (err) {
-        console.error("Open dispute reminder failed:", err.message);
-    }
-}, { timezone: "Africa/Lagos" });
-
-
-// ── every 30 minutes: remind buyers about 24 hours before the automatic payout to the seller ──
-cron.schedule("*/30 * * * *", async () => {
-    try {
-        const now = new Date();
-        const inTwentyFourHours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-
-        const dueForReminder = await Conversation.find({
-            escrowStatus: "held",
-            orderStage: { $in: ["shipped", "delivered"] },
-            autoReleaseAt: { $gt: now, $lte: inTwentyFourHours },
-            releaseReminderSentAt: null,
-        }).populate("sellerId", "businessName");
-
-        for (const conversation of dueForReminder) {
-            // claim it first so two overlapping runs cannot send it twice
-            const claimed = await Conversation.updateOne(
-                { _id: conversation._id, releaseReminderSentAt: null },
-                { releaseReminderSentAt: new Date() }
+            await sendAdminAlertEmail(
+                `${openDisputes.length} dispute(s) open for more than 3 days`,
+                `Order ids: ${openDisputes.map((c) => c._id).join(", ")}. Please review them in the admin dispute page.`
             );
-
-            const modified = claimed.modifiedCount !== undefined ? claimed.modifiedCount : claimed.nModified;
-            if (modified !== 1) continue;
-
-            const storeName = conversation.sellerId ? conversation.sellerId.businessName : "the seller";
-            const isDelivered = conversation.orderStage === "delivered";
-
-            let chatText = "";
-            let smsText = "";
-
-            if (isDelivered) {
-                chatText = "⏰ Reminder: your window to raise a problem with this order closes in about 24 hours. After that the seller is paid and a dispute is no longer possible.";
-                smsText = `MoonStore: your window to raise a problem with your order from ${storeName.slice(0, 25)} closes in about 24 hours. Open your order chat if there is an issue.`;
-            } else {
-                chatText = "⏰ Reminder: the seller will be paid automatically in about 24 hours. If you have not received your order, raise a dispute now. After payout a dispute is no longer possible.";
-                smsText = `MoonStore: the seller will be paid for your order from ${storeName.slice(0, 25)} in about 24 hours. Not received it? Open your order chat and raise a dispute now.`;
-            }
-
-            const message = await Message.create({
-                conversationId: conversation._id,
-                sender: "system",
-                content: chatText,
-            });
-
-            try {
-                getIO().to(conversation._id.toString()).emit("new_message", message);
-            } catch (err) {
-                console.error("Socket emit error:", err.message);
-            }
-
-            if (conversation.deliveryPhone) {
-                sendSms({ to: conversation.deliveryPhone, message: smsText }).catch((err) =>
-                    console.error("Reminder SMS error:", err.message)
-                );
-            }
-
-            if (conversation.buyerEmail) {
-                sendBuyerReleaseReminderEmail(conversation.buyerEmail, storeName, isDelivered).catch((err) =>
-                    console.error("Reminder email error:", err.message)
-                );
-            }
+        } catch (err) {
+            console.error("Open dispute reminder failed:", err.message);
         }
-    } catch (err) {
-        console.error("Release reminder cron failed:", err.message);
-    }
-});
+    }, { timezone: "Africa/Lagos" });
+
+    // ── every 30 minutes: remind buyers before the automatic payout to the seller ──
+    // shipped orders: about 24 hours before payout. Delivered orders: about 6 hours before payout.
+    cron.schedule("*/30 * * * *", async () => {
+        try {
+            const now = new Date();
+            const inTwentyFourHours = new Date(now.getTime() + 24 * HOUR_MS);
+            const inSixHours = new Date(now.getTime() + 6 * HOUR_MS);
+
+            const dueForReminder = await Conversation.find({
+                escrowStatus: "held",
+                releaseReminderSentAt: null,
+                $or: [
+                    { orderStage: "shipped", autoReleaseAt: { $gt: now, $lte: inTwentyFourHours } },
+                    { orderStage: "delivered", autoReleaseAt: { $gt: now, $lte: inSixHours } },
+                ],
+            }).populate("sellerId", "businessName").limit(100);
+
+            for (const conversation of dueForReminder) {
+                // claim it first so two overlapping runs cannot send it twice
+                const claimed = await Conversation.updateOne(
+                    { _id: conversation._id, releaseReminderSentAt: null },
+                    { releaseReminderSentAt: new Date() }
+                );
+
+                const modified = claimed.modifiedCount !== undefined ? claimed.modifiedCount : claimed.nModified;
+                if (modified !== 1) continue;
+
+                const storeName = conversation.sellerId ? conversation.sellerId.businessName : "the seller";
+                const isDelivered = conversation.orderStage === "delivered";
+
+                let chatText = "";
+                let smsText = "";
+
+                if (isDelivered) {
+                    chatText = "⏰ Reminder: your window to raise a problem with this order closes in about 6 hours. After that the seller is paid and a dispute is no longer possible.";
+                } else {
+                    chatText = "⏰ Reminder: the seller will be paid automatically in about 24 hours. If you have not received your order, raise a dispute now. After payout a dispute is no longer possible.";
+                    smsText = `MoonStore: the seller will be paid for your order from ${storeName.slice(0, 25)} in about 24 hours. Not received it? Open your order chat and raise a dispute now.`;
+                }
+
+                const message = await Message.create({
+                    conversationId: conversation._id,
+                    sender: "system",
+                    content: chatText,
+                });
+
+                try {
+                    getIO().to(conversation._id.toString()).emit("new_message", message);
+                } catch (err) {
+                    console.error("Socket emit error:", err.message);
+                }
+
+                // delivered orders get the email only, to keep SMS cost down (they already got an SMS at delivery)
+                if (smsText && conversation.deliveryPhone) {
+                    sendSms({ to: conversation.deliveryPhone, message: smsText }).catch((err) =>
+                        console.error("Reminder SMS error:", err.message)
+                    );
+                }
+
+                if (conversation.buyerEmail) {
+                    sendBuyerReleaseReminderEmail(conversation.buyerEmail, storeName, isDelivered).catch((err) =>
+                        console.error("Reminder email error:", err.message)
+                    );
+                }
+            }
+        } catch (err) {
+            console.error("Release reminder cron failed:", err.message);
+        }
+    });
 
     console.log("Cron jobs started.");
 };
-
 
 module.exports = { startCronJobs };

@@ -11,64 +11,6 @@ const escapeHtml = (value) => {
     .replace(/"/g, "&quot;");
 };
 
-const sendSellerNewChatEmail = async (sellerEmail, sellerBusinessName, productNames) => {
-  try {
-    let productListHtml;
-    if (Array.isArray(productNames) && productNames.length > 1) {
-      const items = productNames
-        .map((name) => `<li>${escapeHtml(name)}</li>`)
-        .join("");
-      productListHtml = `<p>A buyer is interested in these products:</p><ul style="padding-left:20px;">${items}</ul>`;
-    } else {
-      const singleName = Array.isArray(productNames) ? productNames[0] : productNames;
-      productListHtml = `<p>A buyer is interested in <strong>${escapeHtml(singleName)}</strong>.</p>`;
-    }
-
-    await resend.emails.send({
-      from: "MoonStore <noreply@moonstore.ng>",
-      to: sellerEmail,
-      subject: `New order on ${sellerBusinessName}`,
-      html: `
-        <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
-          <h2 style="color: #6d28d9;">You have a new order 🎉</h2>
-          ${productListHtml}
-          <p>Log in to your dashboard to reply.</p>
-          <a href="${process.env.FRONTEND_URL}/dashboard/inbox"
-            style="display:inline-block;padding:10px 20px;background:#6d28d9;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">
-            View Conversation
-          </a>
-          <p style="color:#9ca3af;font-size:12px;margin-top:24px;">MoonStore — Buy with Greater Confidence. Sell with Less Stress.</p>
-        </div>
-      `,
-    });
-  } catch (err) {
-    console.error("Seller email error:", err.message);
-  }
-};
-
-const sendBuyerReplyEmail = async (buyerEmail, sellerBusinessName, storeSlug, sessionId) => {
-  try {
-    const restoreLink = `${process.env.FRONTEND_URL}/restore?sid=${encodeURIComponent(sessionId)}&store=${encodeURIComponent(storeSlug)}`;
-    await resend.emails.send({
-      from: "MoonStore <noreply@moonstore.ng>",
-      to: buyerEmail,
-      subject: `${sellerBusinessName} replied to your order`,
-      html: `
-        <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
-          <h2 style="color: #6d28d9;">You have a reply 💬</h2>
-          <p><strong>${escapeHtml(sellerBusinessName)}</strong> has responded to your order.</p>
-          <a href="${restoreLink}"
-            style="display:inline-block;padding:10px 20px;background:#6d28d9;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">
-            View Reply
-          </a>
-          <p style="color:#9ca3af;font-size:12px;margin-top:24px;">MoonStore — Buy with Greater Confidence. Sell with Less Stress.</p>
-        </div>
-      `,
-    });
-  } catch (err) {
-    console.error("Buyer reply email error:", err.message);
-  }
-};
 
 const sendPasswordResetEmail = async (sellerEmail, sellerBusinessName, resetToken) => {
   try {
@@ -177,7 +119,7 @@ const sendStoreDeactivatedEmail = async (sellerEmail, sellerBusinessName) => {
       html: `
         <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
           <h2 style="color: #6d28d9;">Your store has been deactivated</h2>
-          <p>Hi ${escapeHtml(sellerBusinessName)}, your store has been deactivated due to 30 days of inactivity.</p>
+          <p>Hi ${escapeHtml(sellerBusinessName)}, your store has been deactivated due to 90 days of inactivity.</p>
           <p>If you'd like to reactivate your store, please contact support.</p>
           <p style="color:#9ca3af;font-size:12px;margin-top:24px;">MoonStore — Buy with Greater Confidence. Sell with Less Stress.</p>
         </div>
@@ -201,7 +143,7 @@ const sendAdminDeactivationSummaryEmail = async (deactivatedSellers) => {
       html: `
         <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
           <h2 style="color: #6d28d9;">Auto-deactivation summary</h2>
-          <p>The following stores were automatically deactivated due to 30 days of inactivity:</p>
+          <p>The following stores were automatically deactivated due to 90 days of inactivity:</p>
           <ul>${listHtml}</ul>
           <p>They will be permanently deleted in 7 days if not reactivated.</p>
           <p style="color:#9ca3af;font-size:12px;margin-top:24px;">MoonStore — Buy with Greater Confidence. Sell with Less Stress.</p>
@@ -222,7 +164,7 @@ const sendStoreDeletedEmail = async (sellerEmail, sellerBusinessName) => {
       html: `
         <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
           <h2 style="color: #6d28d9;">Your store has been deleted</h2>
-          <p>Hi ${escapeHtml(sellerBusinessName)}, your store was permanently deleted after 30 days of inactivity followed by a 7-day grace period with no response.</p>
+          <p>Hi ${escapeHtml(sellerBusinessName)}, your store was permanently deleted after 90 days of inactivity followed by a 7-day grace period with no response.</p>
           <p>If you believe this was a mistake, please contact support.</p>
           <p style="color:#9ca3af;font-size:12px;margin-top:24px;">MoonStore — Buy with Greater Confidence. Sell with Less Stress.</p>
         </div>
@@ -246,7 +188,7 @@ const sendAdminDeletionSummaryEmail = async (deletedSellers) => {
       html: `
         <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
           <h2 style="color: #6d28d9;">Auto-deletion summary</h2>
-          <p>The following stores were permanently deleted after 30 days inactive + 7 days grace period:</p>
+          <p>The following stores were permanently deleted after 90 days inactive + 7 days grace period:</p>
           <p style="color:#9ca3af;font-size:12px;margin-top:24px;">MoonStore — Buy with Greater Confidence. Sell with Less Stress.</p>
           <ul>${listHtml}</ul>
         </div>
@@ -400,7 +342,7 @@ const sendBuyerShippedEmail = async (buyerEmail, storeName, riderName, riderPhon
 const sendBuyerReleaseReminderEmail = async (buyerEmail, storeName, isDelivered) => {
   try {
     const line = isDelivered
-      ? "Your window to raise a problem with this order closes in about 24 hours."
+      ? "Your window to raise a problem with this order closes in about 6 hours."
       : "The seller will be paid automatically in about 24 hours.";
 
     await resend.emails.send({
@@ -510,8 +452,8 @@ const sendSellerDisputeWarningEmail = async (sellerEmail, businessName) => {
 };
 
 module.exports = {
-  sendSellerNewChatEmail,
-  sendBuyerReplyEmail,
+  escapeHtml,
+  resend,
   sendPasswordResetEmail,
   sendSignupConfirmationEmail,
   sendLowStockEmail,

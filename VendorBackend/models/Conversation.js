@@ -141,6 +141,7 @@ const conversationSchema = new mongoose.Schema(
                 "released",
                 "disputed",
                 "refunded",
+                "expired",
             ],
             default: "awaiting_payment",
         },
@@ -287,6 +288,11 @@ const conversationSchema = new mongoose.Schema(
             default: null,
         },
 
+        expiredAt: {
+            type: Date,
+            default: null,
+        },
+
         dispute: {
             reason: { type: String, default: "" },
             raisedBy: { type: String, enum: [null, "buyer", "seller"], default: null },
@@ -365,5 +371,6 @@ conversationSchema.index({ escrowTransactionId: 1 });
 conversationSchema.index({ releaseId: 1 });
 conversationSchema.index({ refundId: 1 });
 conversationSchema.index({ payoutId: 1 });
+conversationSchema.index({ status: 1, orderStage: 1, createdAt: 1 });
 
 module.exports = mongoose.model("Conversation", conversationSchema);

@@ -126,12 +126,12 @@ function TermsOfServicePage() {
 
                     <p className={styles.sectionText}>
                         When a buyer enters the parcel code in the order chat
-                        to confirm receipt of the correct parcel, a 48-hour
+                        to confirm receipt of the correct parcel, a 24-hour
                         dispute window begins. If no dispute is raised during
                         that period, the funds can be released to the seller.
                         If the buyer does not confirm delivery, the funds
                         remain held until the full delivery window plus a
-                        48-hour buffer has passed. If no dispute is raised
+                        24-hour buffer has passed. If no dispute is raised
                         before that period ends, the transaction is treated
                         as complete and the funds are released to the seller.
                         If a dispute is raised, the release of funds is paused
@@ -176,7 +176,7 @@ function TermsOfServicePage() {
                     <p className={styles.sectionText}>
                         If a buyer does not confirm delivery using the parcel
                         code, the payment remains held in escrow until the
-                        full delivery window plus a 48-hour buffer has passed.
+                        full delivery window plus a 24-hour buffer has passed.
                         If no dispute is raised before that period ends, the
                         funds are released to the seller and the transaction
                         is treated as complete.
@@ -199,7 +199,7 @@ function TermsOfServicePage() {
                     </p>
 
                     <p className={styles.sectionText}>
-                        Once the full delivery window plus the 48-hour buffer
+                        Once the full delivery window plus the 24-hour buffer
                         has passed without a dispute being raised, the
                         transaction is considered complete. The funds are
                         released to the seller, and the buyer can no longer
