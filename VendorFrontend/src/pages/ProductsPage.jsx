@@ -137,9 +137,9 @@ function ProductsPage() {
                     <div className={styles.tipText}>
                         <p className={styles.tipTitle}>Sell more with your links</p>
                         <p className={styles.tipLine}>
-                            Add the product link to every product you post on Instagram or WhatsApp, so buyers order directly from your store.
+                            Add the product link to every product you post on Instagram, Facebook or WhatsApp, so buyers order directly from your store.
                         </p>
-                        <p className={styles.tipLine}>Turn on email notifications in Settings so you never miss an order.</p>
+                        <p className={styles.tipLine}>Turn on email notifications so you never miss an order.</p>
                     </div>
                     <button className={styles.tipClose} onClick={handleDismissTip} aria-label="Hide tip">
                         ✕

@@ -174,7 +174,7 @@ function DashboardPage() {
                                 {copied ? "Copied" : "Copy"}
                             </button>
                         </div>
-                        <p className={styles.cardText}>Put this link in your Instagram and WhatsApp bio so buyers can order directly.</p>
+                        <p className={styles.cardText}>Put this link in your Instagram, Facebook and WhatsApp bio so buyers can order directly.</p>
                     </div>
                 </div>
             </div>

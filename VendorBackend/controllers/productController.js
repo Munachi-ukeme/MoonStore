@@ -92,6 +92,18 @@ const addProduct = async (req, res) => {
   }
 }
 
+// turns the colors / sizes sent by the form into a short, clean list of words
+const cleanList = (value) => {
+  const list = typeof value === "string" ? JSON.parse(value) : value
+  if (!Array.isArray(list)) return null
+
+  return list
+    .filter((item) => typeof item === "string")
+    .map((item) => item.trim().slice(0, 30))
+    .filter(Boolean)
+    .slice(0, 20)
+}
+
 const editProduct = async (req, res) => {
   try {
     const { name, price, description, categoryId, inStock, stockCount } = req.body
@@ -105,8 +117,21 @@ const editProduct = async (req, res) => {
       return res.status(403).json({ message: "Access denied" })
     }
 
-    product.name = name || product.name
-    product.price = price !== undefined ? price : product.price
+    if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) <= 0)) {
+      return res.status(400).json({ message: "Price must be more than 0" })
+    }
+
+    if (stockCount !== undefined && stockCount !== "") {
+      const checkStock = Number(stockCount)
+      if (!Number.isInteger(checkStock) || checkStock < 0) {
+        return res.status(400).json({ message: "Stock must be a whole number, 0 or more" })
+      }
+    }
+
+    // the product link (slug) is not changed when the name changes,
+    // so links the seller already shared on Instagram and WhatsApp keep working
+    product.name = name ? String(name).trim() : product.name
+    product.price = price !== undefined ? Number(price) : product.price
     product.description = description !== undefined ? description : product.description
     product.categoryId = categoryId || product.categoryId
 
@@ -125,49 +150,36 @@ const editProduct = async (req, res) => {
     }
 
     if (req.body.colors) {
-      product.colors = typeof req.body.colors === "string" ? JSON.parse(req.body.colors) : req.body.colors
+      const colors = cleanList(req.body.colors)
+      if (colors) product.colors = colors
     }
 
     if (req.body.sizes) {
-      product.sizes = typeof req.body.sizes === "string" ? JSON.parse(req.body.sizes) : req.body.sizes
+      const sizes = cleanList(req.body.sizes)
+      if (sizes) product.sizes = sizes
     }
 
+    // new photos replace the old ones. the old ones are removed from Cloudinary
+    // only AFTER the product is saved, so a failed save never loses the old photos
+    let oldImages = []
     if (req.files && req.files.length > 0) {
-      for (const imageUrl of product.images) {
-        const publicId = imageUrl.split("/").pop().split(".")[0]
-        await cloudinary.uploader.destroy(`moonstore/${publicId}`).catch((err) => {
-          console.error("Cloudinary deletion error:", err.message)
-        })
-      }
-
+      oldImages = product.images
       product.images = req.files.map((file) => file.path)
-    }
-
-    if (name && name !== product.name) {
-      let slug = generateSlug(name)
-      const RESERVED_SLUGS = ["orders", "chat"]
-      if (RESERVED_SLUGS.includes(slug)) {
-        slug = `${slug}-item`
-      }
-
-      const existingSlug = await Product.findOne({
-        sellerId: req.seller._id,
-        slug,
-        _id: { $ne: product._id },
-      })
-
-      if (existingSlug) {
-        slug = `${slug}-${Date.now()}`
-      }
-
-      product.slug = slug
     }
 
     const updatedProduct = await product.save()
 
+    for (const imageUrl of oldImages) {
+      const publicId = imageUrl.split("/").pop().split(".")[0]
+      await cloudinary.uploader.destroy(`moonstore/${publicId}`).catch((err) => {
+        console.error("Cloudinary deletion error:", err.message)
+      })
+    }
+
     res.json(updatedProduct)
   } catch (error) {
-    res.status(500).json({ message: error.message })
+    console.error("editProduct error:", error.message)
+    res.status(500).json({ message: "Could not update the product" })
   }
 }
 

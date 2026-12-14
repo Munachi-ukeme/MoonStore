@@ -3,19 +3,22 @@ const Conversation = require("../models/Conversation");
 const Transaction = require("../models/Transaction");
 const mongoose = require("mongoose");
 
+const TIME_ZONE = "Africa/Lagos";
+const LAGOS_OFFSET_MS = 60 * 60 * 1000; // Lagos is UTC+1 all year
+
 const trackStoreVisit = async (req, res) => {
   try {
     const { sellerId, sessionId, referrer } = req.body;
 
-    if (!sellerId) {
+    if (!sellerId || !mongoose.isValidObjectId(sellerId)) {
       return res.status(400).json({ error: "sellerId is required" });
     }
 
     await Analytics.create({
       sellerId,
       type: "store_visit",
-      sessionId: sessionId || "",
-      referrer: referrer || "",
+      sessionId: typeof sessionId === "string" ? sessionId.slice(0, 100) : "",
+      referrer: typeof referrer === "string" ? referrer.slice(0, 300) : "",
     });
 
     res.status(201).json({ success: true });
@@ -28,7 +31,7 @@ const trackProductClick = async (req, res) => {
   try {
     const { sellerId, productId, sessionId } = req.body;
 
-    if (!sellerId || !productId) {
+    if (!mongoose.isValidObjectId(sellerId) || !mongoose.isValidObjectId(productId)) {
       return res.status(400).json({ error: "sellerId and productId are required" });
     }
 
@@ -36,7 +39,7 @@ const trackProductClick = async (req, res) => {
       sellerId,
       type: "product_click",
       productId,
-      sessionId: sessionId || "",
+      sessionId: typeof sessionId === "string" ? sessionId.slice(0, 100) : "",
     });
 
     res.status(201).json({ success: true });
@@ -205,4 +208,130 @@ const getAnalyticsSummary = async (req, res) => {
   }
 };
 
-module.exports = { trackStoreVisit, trackProductClick, getAnalyticsSummary };
+// the instant the Lagos day began, "daysAgo" days back (0 = today)
+const startOfLagosDay = (daysAgo) => {
+  const lagosNow = new Date(Date.now() + LAGOS_OFFSET_MS);
+  const midnight = Date.UTC(lagosNow.getUTCFullYear(), lagosNow.getUTCMonth(), lagosNow.getUTCDate() - daysAgo);
+  return new Date(midnight - LAGOS_OFFSET_MS);
+};
+
+const lagosDateKey = (instant) => new Date(instant.getTime() + LAGOS_OFFSET_MS).toISOString().slice(0, 10);
+
+// ── GET /api/analytics/overview?days=7|30|90 ──
+// one call for the dashboard chart, the "orders to ship" card and the best sellers
+const getDashboardOverview = async (req, res) => {
+  try {
+    const requested = Number(req.query.days);
+    const days = [7, 30, 90].includes(requested) ? requested : 7;
+
+    const sellerObjectId = new mongoose.Types.ObjectId(req.seller._id);
+    const start = startOfLagosDay(days - 1);
+    const dayFormat = { format: "%Y-%m-%d", timezone: TIME_ZONE };
+
+    const [visitData, orderRows, toShip, bestSellers] = await Promise.all([
+      // unique visitors: one person opening the store ten times counts once a day
+      Analytics.aggregate([
+        { $match: { sellerId: sellerObjectId, type: "store_visit", createdAt: { $gte: start } } },
+        {
+          $addFields: {
+            day: { $dateToString: { ...dayFormat, date: "$createdAt" } },
+            visitor: { $cond: [{ $eq: ["$sessionId", ""] }, { $toString: "$_id" }, "$sessionId"] },
+          },
+        },
+        {
+          $facet: {
+            daily: [
+              { $group: { _id: { day: "$day", visitor: "$visitor" } } },
+              { $group: { _id: "$_id.day", visitors: { $sum: 1 } } },
+            ],
+            total: [{ $group: { _id: "$visitor" } }, { $count: "count" }],
+          },
+        },
+      ]),
+
+      Conversation.aggregate([
+        { $match: { sellerId: sellerObjectId, status: "paid", paidAt: { $gte: start } } },
+        {
+          $group: {
+            _id: { $dateToString: { ...dayFormat, date: "$paidAt" } },
+            orders: { $sum: 1 },
+            sales: { $sum: "$amount" },
+          },
+        },
+      ]),
+
+      // paid, not shipped yet, not cancelled
+      Conversation.countDocuments({
+        sellerId: sellerObjectId,
+        status: "paid",
+        orderStage: "payment_held",
+        shippedAt: null,
+        cancelledAt: null,
+      }),
+
+      Conversation.aggregate([
+        { $match: { sellerId: sellerObjectId, status: "paid", paidAt: { $gte: start } } },
+        { $unwind: "$orderedProductSnapshot" },
+        {
+          $group: {
+            _id: "$orderedProductSnapshot.productId",
+            name: { $first: "$orderedProductSnapshot.name" },
+            image: { $first: "$orderedProductSnapshot.image" },
+            units: { $sum: "$orderedProductSnapshot.quantity" },
+            revenue: {
+              $sum: { $multiply: ["$orderedProductSnapshot.price", "$orderedProductSnapshot.quantity"] },
+            },
+          },
+        },
+        { $sort: { units: -1, revenue: -1 } },
+        { $limit: 5 },
+      ]),
+    ]);
+
+    const visitsByDay = {};
+    ((visitData[0] && visitData[0].daily) || []).forEach((row) => {
+      visitsByDay[row._id] = row.visitors;
+    });
+
+    const ordersByDay = {};
+    orderRows.forEach((row) => {
+      ordersByDay[row._id] = row;
+    });
+
+    // every day appears, even with zero activity, so the chart has no gaps
+    const series = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const key = lagosDateKey(startOfLagosDay(i));
+      series.push({
+        date: key,
+        visitors: visitsByDay[key] || 0,
+        orders: ordersByDay[key] ? ordersByDay[key].orders : 0,
+        sales: ordersByDay[key] ? ordersByDay[key].sales : 0,
+      });
+    }
+
+    const visitors = (visitData[0] && visitData[0].total[0] && visitData[0].total[0].count) || 0;
+    const orders = series.reduce((sum, point) => sum + point.orders, 0);
+    const sales = series.reduce((sum, point) => sum + point.sales, 0);
+    const conversion = visitors > 0 ? Math.min(100, Math.round((orders / visitors) * 1000) / 10) : 0;
+
+    res.json({
+      days,
+      series,
+      totals: { visitors, orders, sales, conversion },
+      toShip,
+      bestSellers: bestSellers.map((item) => ({
+        productId: item._id,
+        name: item.name,
+        image: item.image || "",
+        units: item.units,
+        revenue: item.revenue,
+      })),
+    });
+  } catch (err) {
+    console.error("getDashboardOverview error:", err.message);
+    res.status(500).json({ error: "Failed to load the dashboard" });
+  }
+};
+
+module.exports = { trackStoreVisit, trackProductClick, getAnalyticsSummary, getDashboardOverview };

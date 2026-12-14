@@ -15,4 +15,7 @@ const analyticsSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// every dashboard query filters by seller, type and date
+analyticsSchema.index({ sellerId: 1, type: 1, createdAt: -1 });
+
 module.exports = mongoose.model("Analytics", analyticsSchema);
