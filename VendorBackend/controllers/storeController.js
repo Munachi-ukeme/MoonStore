@@ -1,7 +1,7 @@
 const Seller = require("../models/Seller")
 const Product = require("../models/Product")
 const Category = require("../models/Category")
-const Review = require("../models/Review")
+const Review = require("../models/OrderReview")
 const { cloudinary } = require("../config/cloudinary")
 
 // -----------------------------------
