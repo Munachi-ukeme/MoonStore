@@ -1,9 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, useLocation } from "react-router-dom";
-import { getProducts, getCategories } from "../api/api";
-import styles from "./DashboardPage.module.css";
+import { getDashboardOverview } from "../api/api";
 import AnalyticsSection from "./AnalyticsSection";
+import SalesChart from "./SalesChart";
+import styles from "./DashboardPage.module.css";
+
+const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
 
 function DashboardPage() {
     const { seller } = useAuth();
@@ -11,215 +14,170 @@ function DashboardPage() {
     const location = useLocation();
 
     const storeLink = `moonstore.ng/${seller?.slug || ""}`;
+    const isInactive = !seller?.isActive;
 
-    const [products, setProducts] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [categories, setCategories] = useState([]);
-    const [error, setError] = useState(null);
+    const [overview, setOverview] = useState(null);
+    const [days, setDays] = useState(7);
+    const [error, setError] = useState("");
     const [copied, setCopied] = useState(false);
     const [showWelcomePopup, setShowWelcomePopup] = useState(false);
 
-    const isInactive = !seller?.isActive;
-
-
-    // Show welcome popup only immediately after signup — no localStorage,
-    // no dependency on browser history at all
+    // the welcome popup shows only right after signup
     useEffect(() => {
         if (location.state?.justSignedUp) {
             setShowWelcomePopup(true);
         }
     }, [location.state]);
 
-    const loadProducts = async () => {
-        setError(null);
-        setLoading(true);
-        const data = await getProducts();
+    const loadOverview = useCallback(async () => {
+        setError("");
+        const data = await getDashboardOverview(days);
 
         if (data.error) {
             setError(data.error);
-            setLoading(false);
             return;
         }
 
-        setProducts(data);
-        setLoading(false);
-    };
+        setOverview(data);
+    }, [days]);
 
     useEffect(() => {
-        loadProducts();
-    }, []);
-
-    const loadCategories = async () => {
-        setError(null);
-        setLoading(true);
-        const data = await getCategories();
-
-        if (data.error) {
-            setError(data.error);
-            setLoading(false);
-            return;
-        }
-
-        setCategories(data);
-        setLoading(false);
-    };
-
-    useEffect(() => {
-        loadCategories();
-    }, []);
+        loadOverview();
+    }, [loadOverview]);
 
     const handleCopyLink = () => {
-        if (isInactive) return;
-        navigator.clipboard.writeText(storeLink);
+        navigator.clipboard.writeText(`https://${storeLink}`);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };
 
-    const visitStore = () => {
-        if (isInactive) return;
+    const handleVisitStore = () => {
         window.open(`https://${storeLink}`, "_blank");
     };
 
-    const handleGoToSettingsNow = () => {
+    const handleGoToSettings = () => {
         setShowWelcomePopup(false);
         navigate("/dashboard/settings");
     };
 
+    const toShip = overview ? overview.toShip : 0;
+
     return (
         <div className={styles.container}>
-            {/* Welcome Popup for New Sellers */}
             {showWelcomePopup ? (
                 <div className={styles.popupOverlay}>
                     <div className={styles.popup}>
-                        <button
-                            className={styles.popupClose}
-                            onClick={() => setShowWelcomePopup(false)}
-                        >
+                        <button className={styles.popupClose} onClick={() => setShowWelcomePopup(false)} aria-label="Close">
                             ✕
                         </button>
-                        <div className={styles.popupIcon}>MoonStore</div>
-                        <h2 className={styles.popupTitle}>
-                            Welcome to MoonStore, {seller?.businessName}!
-                        </h2>
-                        <p className={styles.popupText}>
-                            Your store is live. Here is how to get ready to receive your first order:
-                        </p>
-                        <div className={styles.popupSteps}>
-                            <p className={styles.popupStep}>
-                                1. Go to Settings and finish setting up your store, add your logo, tagline, banner, delivery locations, etc
-                            </p>
-
-                            <p className={styles.popupStep}> 2. Turn on email notifications so you never miss an order alert</p>
-
-                            <p className={styles.popupStep}> 3. Add your Categories with clean names</p>
-
-                            <p className={styles.popupStep}>
-                                4. Add your products with clean titles, clear images, and accurate pricing
-                            </p>
-
-                            <p className={styles.popupStep}> 5. Paste the product link together with the product whenever you post online, so buyers can order directly on your site instead of messaging you</p>
-
-                            <p className={styles.popupStep}>
-                                5. Share your store link on social media so buyers can purchase directly from you
-                            </p>
-                        </div>
-                        <button
-                            className={styles.popupActivateBtn}
-                            onClick={handleGoToSettingsNow}
-                        >
+                        <h2 className={styles.popupTitle}>Welcome to MoonStore, {seller?.businessName}!</h2>
+                        <p className={styles.popupText}>Your store is live. Here is how to get ready for your first order:</p>
+                        <ol className={styles.popupSteps}>
+                            <li>Open Settings and finish your store: logo, tagline, banner and delivery locations.</li>
+                            <li>Turn on email notifications so you never miss an order.</li>
+                            <li>Add your products with clear photos, clean titles and the right price. You can create categories as you add them.</li>
+                            <li>Paste the product link whenever you post a product online, so buyers can order directly from your store.</li>
+                            <li>Share your store link on your social media bio.</li>
+                        </ol>
+                        <button className={styles.popupBtn} onClick={handleGoToSettings}>
                             Go to Settings
                         </button>
                     </div>
                 </div>
             ) : null}
 
-            {/* Header Row */}
-            <div className={styles.welcomeContainer}>
-                <div className={styles.welcome}>
-                    <h1 className={styles.welcomeTitle}>
-                        Hi, {seller?.businessName || "Seller"}
-                    </h1>
-                    <p
-                        className={
-                            seller?.isActive
-                                ? styles.activeStatus
-                                : styles.inactiveStatus
-                        }
-                    >
-                        {seller?.isActive
-                            ? "Your store is live"
-                            : "Your store is inactive"}
+            <div className={styles.header}>
+                <div>
+                    <h2 className={styles.welcomeTitle}>Hi, {seller?.businessName || "Seller"}</h2>
+                    <p className={isInactive ? styles.inactiveStatus : styles.activeStatus}>
+                        {isInactive ? "Your store is inactive" : "Your store is live"}
                     </p>
                 </div>
 
-                <button className={styles.visitStore} onClick={visitStore}>
-                    Visit Store
+                <button className={styles.visitBtn} onClick={handleVisitStore} disabled={isInactive}>
+                    Visit store
                 </button>
             </div>
 
-            {/* Inactive Notice Bar */}
             {isInactive ? (
-                <div className={styles.inactiveBar}>
-                    Your store is inactive. Please contact support to fix it.
-                    
-                </div>
+                <p className={styles.inactiveBar}>Your store is inactive. Please contact support to fix it.</p>
             ) : null}
 
-            {/* Error Message */}
-            {error ? (
-                <div className={styles.errorRow}>
-                    <p className={styles.error}>{error}</p>
-                    <button className={styles.retryBtn} onClick={loadProducts}>
-                        Try Again
-                    </button>
+            <div className={styles.grid}>
+                <div className={styles.areaShip}>
+                    {error ? (
+                        <div className={styles.card}>
+                            <p className={styles.errorText}>{error}</p>
+                            <button className={styles.retryBtn} onClick={loadOverview}>
+                                Try again
+                            </button>
+                        </div>
+                    ) : toShip > 0 ? (
+                        <div className={`${styles.card} ${styles.shipCard}`}>
+                            <p className={styles.shipNumber}>{toShip}</p>
+                            <p className={styles.shipTitle}>{toShip === 1 ? "order to ship" : "orders to ship"}</p>
+                            <p className={styles.cardText}>
+                                These are paid. Buyers are refunded automatically if an order is not shipped in time.
+                            </p>
+                            <button className={styles.primaryBtn} onClick={() => navigate("/dashboard/inbox")}>
+                                Open orders
+                            </button>
+                        </div>
+                    ) : (
+                        <div className={styles.card}>
+                            <p className={styles.cardTitle}>All caught up</p>
+                            <p className={styles.cardText}>No paid orders are waiting to ship.</p>
+                        </div>
+                    )}
                 </div>
-            ) : null}
 
-            {/* Loading State */}
-            {loading ? (
-                <p className={styles.loading}>Loading your store data...</p>
-            ) : null}
+                <div className={styles.areaMoney}>{seller ? <AnalyticsSection /> : null}</div>
 
-            {/* Store Link Card */}
-            {!loading && (
-                <div className={styles.heroCard}>
-                    <p className={styles.heroLabel}>Your Store Link</p>
-                    <div className={styles.storeLinkRow}>
-                        
-                        <button
-                            className={styles.copyButton}
-                            onClick={handleCopyLink}
-                        >
-                            {copied ? "Copied!" : "Copy"}
-                        </button>
-                        <p className={styles.cardHint}>
-                Share this link on your social bio and messaging apps to direct customers to your store.
-              </p>
-                    </div>
-                
+                <div className={styles.areaChart}>
+                    <SalesChart overview={overview} days={days} onDaysChange={setDays} />
                 </div>
-            )}
 
-            {/* Stats Cards */}
-            {!loading && (
-                <div className={styles.cards}>
+                <div className={styles.areaBest}>
                     <div className={styles.card}>
-                        <p className={styles.cardLabel}>Active Products</p>
-                        <p className={styles.cardValue}>{products.length}</p>
-                        <p className={styles.cardHint}>Total items listed in store</p>
+                        <p className={styles.cardTitle}>Best sellers · last {days} days</p>
+
+                        {overview && overview.bestSellers.length > 0 ? (
+                            <div className={styles.bestList}>
+                                {overview.bestSellers.map((item, index) => (
+                                    <div key={item.productId || index} className={styles.bestRow}>
+                                        <span className={styles.rank}>{index + 1}</span>
+                                        {item.image ? (
+                                            <img src={item.image} alt={item.name} className={styles.bestImg} />
+                                        ) : (
+                                            <span className={styles.bestImgEmpty} />
+                                        )}
+                                        <div className={styles.bestInfo}>
+                                            <p className={styles.bestName}>{item.name}</p>
+                                            <p className={styles.bestMeta}>{item.units} sold</p>
+                                        </div>
+                                        <p className={styles.bestRevenue}>{naira(item.revenue)}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className={styles.cardText}>Your best sellers will show here after your first sales.</p>
+                        )}
                     </div>
-
-            <div className={styles.card}>
-            <p className={styles.cardLabel}>Categories</p>
-            <p className={styles.cardValue}>{categories.length}</p>
-            <p className={styles.cardHint}>Active store categories</p>
-        </div>
                 </div>
-            )}
 
-            {/* Analytics Overview */}
-            {seller ? <AnalyticsSection /> : null}          
-            
+                <div className={styles.areaLink}>
+                    <div className={styles.card}>
+                        <p className={styles.cardTitle}>Your store link</p>
+                        <div className={styles.linkRow}>
+                            <p className={styles.linkText}>{storeLink}</p>
+                            <button className={styles.copyBtn} onClick={handleCopyLink}>
+                                {copied ? "Copied" : "Copy"}
+                            </button>
+                        </div>
+                        <p className={styles.cardText}>Put this link in your Instagram and WhatsApp bio so buyers can order directly.</p>
+                    </div>
+                </div>
+            </div>
         </div>
     );
 }

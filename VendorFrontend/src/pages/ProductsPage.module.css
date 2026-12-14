@@ -1,113 +1,273 @@
-*{
-    margin: 0;
-    box-sizing: border-box;
-    padding: 0;
-    font-family: sans-serif;
-}
-
-.container{
-    width: 100%;
-}
-
-/* page header */
-.header{
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 16px;
+.container {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .tipCard {
-    background: #f5f3ff;
-    border: 1px solid #ddd6fe;
-    border-radius: 12px;
-    padding: 14px 16px;
-    margin-bottom: 16px;
-}
-
-.tipTop {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
-}
-
-.tipIcon {
-    font-size: 16px;
-}
-
-.tipClose {
-    background: none;
-    border: none;
-    font-size: 14px;
-    color: #9ca3af;
-    cursor: pointer;
-    padding: 0;
-    line-height: 1;
-}
-
-.tipClose:hover {
-    color: #6b7280;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--brand-soft);
+  border-radius: var(--radius);
 }
 
 .tipText {
-    font-size: 13px;
-    color: #5b21b6;
-    line-height: 1.6;
-    margin: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-/* add product button */
-.addButton{
-    padding: 8px 16px;
-    background-color: #7c3aed;
-    color: #ffffff;
-    font-size: 12px;
-    font-weight: 700;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background-color 0.2s;
-    margin-left: 210px;
+.tipTitle {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--brand-dark);
 }
 
-.addButton:hover{
-    background-color: #6d28d9;
+.tipLine {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--ink);
 }
 
-/* error message */
-.error{
-    color: red;
-    font-size: 13px;
-    background-color: #fef2f2;
-    border: 1px solid #fecaca;
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin-bottom: 16px;
-}
-
-.retryBtn {
-  margin-top: 10px;
-  padding: 10px 20px;
-  background: #6c47ff;
-  color: #fff;
+.tipClose {
   border: none;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-sm);
   cursor: pointer;
 }
 
-.errorRow {
+.toolbar {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.search:focus {
+  border-color: var(--brand);
+}
+
+.addBtn {
+  padding: 0 16px;
+  border: none;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.addBtn:hover {
+  background: var(--brand-dark);
+}
+
+.chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chip,
+.manageChip {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chip {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.chipOn {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.manageChip {
+  border: 1px dashed var(--brand);
+  background: transparent;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: center;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: var(--space-5) var(--space-3);
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.empty .addBtn {
+  margin-top: 6px;
+  padding: 11px 20px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.errorBox {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
 }
-/* loading text */
-.loading{
-    font-size: 15px;
-    color: #6b7280;
-    text-align: center;
-    padding: 40px 0;
+
+.errorText {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+.retryBtn {
+  padding: 9px 16px;
+  border: none;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* add and edit form: a full screen on phones, a side panel on tablet and desktop */
+.panelOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: var(--surface);
+}
+
+.panel {
+  height: 100%;
+}
+
+/* categories: a bottom sheet on phones, a centred card on bigger screens */
+.sheetOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(23, 21, 31, 0.5);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+}
+
+.sheetHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.sheetTitle {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sheetClose {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.sheetBody {
+  padding: var(--space-3);
+  overflow-y: auto;
+}
+
+@media (min-width: 640px) {
+  .panelOverlay {
+    display: flex;
+    justify-content: flex-end;
+    background: rgba(23, 21, 31, 0.5);
+  }
+
+  .panel {
+    width: 480px;
+    max-width: 100%;
+  }
+
+  .sheetOverlay {
+    align-items: center;
+  }
+
+  .sheet {
+    border-radius: 20px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .panel {
+    width: 520px;
+  }
 }

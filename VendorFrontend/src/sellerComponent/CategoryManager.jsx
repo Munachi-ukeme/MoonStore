@@ -1,158 +1,92 @@
-import { useState, useEffect } from "react";
-import { getCategories, createCategory, updateCategory, deleteCategory } from "../api/api";
+import { useState } from "react";
+import { createCategory, updateCategory, deleteCategory } from "../api/api";
 import styles from "./CategoryManager.module.css";
 
-const CategoryManager = () => {
-    const [categories, setCategories] = useState([]);
+// the parent page owns the list, so the filter chips and the product form always match
+const CategoryManager = ({ categories, counts, onChange }) => {
     const [input, setInput] = useState("");
     const [editingCategory, setEditingCategory] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [saveLoading, setSaveLoading] = useState(false);
-    const [deleteLoading, setDeleteLoading] = useState(false);
-    const [showDeleteWarning, setShowDeleteWarning] = useState(false);
-    const [selectedCategory, setSelectedCategory] = useState(null);
-    const [error, setError] = useState(null);
-    const [success, setSuccess] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [toDelete, setToDelete] = useState(null);
+    const [message, setMessage] = useState(null);
 
-    // fetch all categories when page loads 
-    useEffect(() => {
-        const loadingCategories = async () => {
-            setError(null);
-            setLoading(true);
-            const data = await getCategories();
+    const showMessage = (text, isError) => {
+        setMessage({ text, isError });
+        if (!isError) {
+            setTimeout(() => setMessage(null), 1800);
+        }
+    };
 
-            if (data.error) {
-                setError(data.error);
-                setLoading(false);
-                return;
-            }
-
-            // make sure data is an array
-            if (Array.isArray(data)) {
-                setCategories(data);
-            } else {
-                setCategories([]);
-            }
-
-            setLoading(false);
-        };
-
-        loadingCategories();
-    }, []);
-
-    // seller clicks edit on a category
     const handleEditClick = (category) => {
         setEditingCategory(category);
         setInput(category.name);
-        setError(null);
-        setSuccess(null);
+        setMessage(null);
     };
 
-    // seller clicks cancel while editing
-    const handleCancel = () => {
+    const handleCancelEdit = () => {
         setEditingCategory(null);
         setInput("");
-        setError(null);
+        setMessage(null);
     };
 
-    // seller clicks add or update button
     const handleSave = async () => {
-        setError(null);
-        setSuccess(null);
+        const name = input.trim();
 
-        const trimmed = input.trim();
-        if (!trimmed) {
-            setError("Category name cannot be empty.");
+        if (!name) {
+            showMessage("Please type a category name.", true);
             return;
         }
 
-        setSaveLoading(true);
+        setSaving(true);
 
         if (editingCategory) {
-            // UPDATE EXISTING CATEGORY
-            const data = await updateCategory(editingCategory._id, trimmed);
-            setSaveLoading(false);
+            const data = await updateCategory(editingCategory._id, name);
+            setSaving(false);
 
             if (data.error) {
-                setError(data.error);
+                showMessage(data.error, true);
                 return;
             }
 
-            const currentCategories = Array.isArray(categories) ? categories : [];
-            setCategories(
-                currentCategories.map((cat) =>
-                    cat._id === editingCategory._id ? data : cat
-                )
-            );
+            onChange(categories.map((cat) => (cat._id === editingCategory._id ? data : cat)));
             setEditingCategory(null);
             setInput("");
-            setSuccess("Category updated successfully.");
-           setTimeout(() => {
-  setSuccess("");
-}, 1500);
-        } else {
-            // ADD NEW CATEGORY
-            const data = await createCategory(trimmed);
-            setSaveLoading(false);
-
-            if (data.error) {
-                setError(data.error);
-                return;
-            }
-
-            const currentCategories = Array.isArray(categories) ? categories : [];
-            setCategories([data, ...currentCategories]);
-            setInput("");
-            setSuccess("Category added successfully.");
-            setTimeout(() => {
-  setSuccess("");
-}, 1500);
-        }
-    };
-
-    // seller clicks Delete on a category
-    const handleDeleteClick = (category) => {
-        setSelectedCategory(category);
-        setShowDeleteWarning(true);
-    };
-
-    // seller confirms delete in the popup
-    const handleConfirmDelete = async () => {
-        setDeleteLoading(true);
-        const data = await deleteCategory(selectedCategory._id);
-        setDeleteLoading(false);
-
-        if (data.error) {
-            setError(data.error);
-            setShowDeleteWarning(false);
+            showMessage("Category updated.", false);
             return;
         }
 
-        // remove deleted category from the list
-        setCategories(categories.filter((cat) => cat._id !== selectedCategory._id));
-        setShowDeleteWarning(false);
-        setSelectedCategory(null);
-        setSuccess("Category deleted successfully");
-        setTimeout(() => {
-  setSuccess(""); 
-}, 1500);
+        const data = await createCategory(name);
+        setSaving(false);
+
+        if (data.error) {
+            showMessage(data.error, true);
+            return;
+        }
+
+        onChange([data, ...categories]);
+        setInput("");
+        showMessage("Category added.", false);
     };
 
-    // seller cancels delete popup
-    const handleCancelDelete = () => {
-        setShowDeleteWarning(false);
-        setSelectedCategory(null);
+    const handleConfirmDelete = async () => {
+        setDeleting(true);
+        const data = await deleteCategory(toDelete._id);
+        setDeleting(false);
+
+        if (data.error) {
+            setToDelete(null);
+            showMessage(data.error, true);
+            return;
+        }
+
+        onChange(categories.filter((cat) => cat._id !== toDelete._id));
+        setToDelete(null);
+        showMessage("Category deleted.", false);
     };
 
     return (
         <div className={styles.container}>
-            {/* success message */}
-            {success && <p className={styles.success}>{success}</p>}
-
-            {/* error message */}
-            {error && <p className={styles.error}>{error}</p>}
-
-            {/* input and add/update button */}
             <div className={styles.inputRow}>
                 <input
                     type="text"
@@ -160,95 +94,63 @@ const CategoryManager = () => {
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder="e.g Dresses"
+                    maxLength={40}
                     onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                            handleSave();
-                        }
+                        if (e.key === "Enter") handleSave();
                     }}
                 />
-
-                <button
-                    className={styles.addButton}
-                    onClick={handleSave}
-                    disabled={saveLoading}
-                >
-                    {saveLoading ? "Saving..." : editingCategory ? "Update" : "Add"}
+                <button className={styles.saveBtn} onClick={handleSave} disabled={saving}>
+                    {saving ? "Saving..." : editingCategory ? "Update" : "Add"}
                 </button>
-
-                {/* cancel button only shows when editing */}
                 {editingCategory ? (
-                    <button
-                        className={styles.cancelButton}
-                        onClick={handleCancel}
-                    >
+                    <button className={styles.ghostBtn} onClick={handleCancelEdit}>
                         Cancel
                     </button>
                 ) : null}
             </div>
 
-            {/* loading state */}
-            {loading ? (
-                <p className={styles.loading}>
-                    Loading categories...
-                </p>
+            {message ? (
+                <p className={message.isError ? styles.error : styles.success}>{message.text}</p>
             ) : null}
 
-            {/* empty state */}
-            {loading ? null : categories.length === 0 ? (
-                <p className={styles.empty}>You have not added any category yet.</p>
-            ) : null}
-
-            {/* categories list */}
-            {loading ? null : categories.length > 0 ? (
+            {categories.length === 0 ? (
+                <p className={styles.empty}>You have no categories yet. Add your first one above, for example "Dresses" or "Shoes".</p>
+            ) : (
                 <div className={styles.list}>
                     {categories.map((cat) => (
-                        <div key={cat._id} className={styles.categoryRow}>
-                            <p className={styles.categoryName}>{cat.name}</p>
-
-                            <div className={styles.actions}>
-                                <button
-                                    className={styles.editButton}
-                                    onClick={() => handleEditClick(cat)}
-                                >
-                                    Edit
-                                </button>
-
-                                <button
-                                    className={styles.deleteButton}
-                                    onClick={() => handleDeleteClick(cat)}
-                                >
-                                    Delete
-                                </button>
+                        <div key={cat._id} className={styles.row}>
+                            <div className={styles.rowInfo}>
+                                <p className={styles.name}>{cat.name}</p>
+                                <p className={styles.count}>
+                                    {counts[cat._id] || 0} {(counts[cat._id] || 0) === 1 ? "product" : "products"}
+                                </p>
                             </div>
+                            <button className={styles.editBtn} onClick={() => handleEditClick(cat)}>
+                                Edit
+                            </button>
+                            <button className={styles.deleteBtn} onClick={() => setToDelete(cat)}>
+                                Delete
+                            </button>
                         </div>
                     ))}
                 </div>
-            ) : null}
+            )}
 
-            {/* delete warning popup */}
-            {showDeleteWarning ? (
-                <div className={styles.overlay}>
-                    <div className={styles.popup}>
-                        <h3 className={styles.popupTitle}>Delete Category?</h3>
-                        <p className={styles.popupText}>
-                            You are about to delete{" "}
-                            <strong>{selectedCategory?.name}</strong>. This cannot be undone.
+            {toDelete ? (
+                <div className={styles.confirmOverlay}>
+                    <div className={styles.confirm}>
+                        <h3 className={styles.confirmTitle}>Delete "{toDelete.name}"?</h3>
+                        <p className={styles.confirmText}>
+                            {(counts[toDelete._id] || 0) > 0
+                                ? `${counts[toDelete._id]} of your products are in this category. This cannot be undone.`
+                                : "This cannot be undone."}
                         </p>
-
-                        <div className={styles.popupButtons}>
-                            <button
-                                className={styles.cancelPopupButton}
-                                onClick={handleCancelDelete}
-                            >
-                                Cancel
+                        <div className={styles.confirmBtns}>
+                            <button className={styles.ghostBtn} onClick={() => setToDelete(null)}>
+                                Keep it
                             </button>
-
-                            <button
-                                className={styles.confirmDeleteButton}
-                                onClick={handleConfirmDelete}
-                                disabled={deleteLoading}
-                            >
-                                {deleteLoading ? "Deleting..." : "Yes, Delete"}
+                            <button className={styles.dangerBtn} onClick={handleConfirmDelete} disabled={deleting}>
+                                {deleting ? "Deleting..." : "Yes, delete"}
                             </button>
                         </div>
                     </div>

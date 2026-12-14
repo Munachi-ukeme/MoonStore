@@ -3,121 +3,108 @@ import { getAnalyticsSummary } from "../api/api";
 import styles from "./AnalyticsSection.module.css";
 
 const PERIOD_OPTIONS = [
-  { value: "today", label: "Today" },
-  { value: "week", label: "This Week" },
-  { value: "month", label: "This Month" },
-  { value: "last_month", label: "Last Month" },
-  { value: "year", label: "This Year" },
-  { value: "last_year", label: "Last Year" },
+    { value: "today", label: "Today" },
+    { value: "week", label: "This week" },
+    { value: "month", label: "This month" },
+    { value: "last_month", label: "Last month" },
+    { value: "year", label: "This year" },
+    { value: "last_year", label: "Last year" },
 ];
 
+const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
+
 const AnalyticsSection = () => {
-  const [period, setPeriod] = useState("month");
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+    const [period, setPeriod] = useState("month");
+    const [data, setData] = useState(null);
+    const [error, setError] = useState("");
 
-  const fetchAnalytics = useCallback(async () => {
-      setLoading(true);
-      setError(null);
-      const result = await getAnalyticsSummary(period);
-      if (result.error) {
-    setError("Could not load analytics.");
-      } else {
-         setData(result);
-      }
-    setLoading(false);
-  }, [period]);
+    const fetchAnalytics = useCallback(async () => {
+        setError("");
+        const result = await getAnalyticsSummary(period);
 
-  useEffect(() => {
-    fetchAnalytics();
-}, [fetchAnalytics]);
+        if (result.error) {
+            setError("Could not load your sales.");
+            return;
+        }
 
-   const cards = data
-    ? [
-        {
-         label: "Total Sales",
-         value: `₦${data.totalSales.toLocaleString()}`,
-         },
+        setData(result);
+    }, [period]);
 
-        {
-          label: "Held in Escrow",
-          value: `₦${data.heldInEscrow.toLocaleString()}`,
-        },
+    useEffect(() => {
+        fetchAnalytics();
+    }, [fetchAnalytics]);
 
-          {
-          label: "Released to You",
-          value: `₦${data.releasedToYou.toLocaleString()}`,
-        },
+    const cards = data
+        ? [
+              { label: "Total sales", value: naira(data.totalSales), hint: "Everything buyers paid for" },
+              { label: "Held in escrow", value: naira(data.heldInEscrow), hint: "Released after delivery" },
+              { label: "Released to you", value: naira(data.releasedToYou), hint: "Sent to your bank account" },
+              { label: "Paid orders", value: data.productsSold, hint: "Orders buyers paid for" },
+          ]
+        : [];
 
-        {
-          label: "Store Visits",
-          value: data.storeVisits,
-        },
-
-        {
-          label: "Orders",
-          value: data.orders,
-        },
-
-        {
-          label: "Products Sold",
-          value: data.productsSold,
-        },
-
-        {
-          label: "Disputed",
-          value: `${data.disputedCount} · ₦${data.disputedAmount.toLocaleString()}`,
-        },
-
-        {
-          label: "Refunded",
-          value: `${data.refundedCount} · ₦${data.refundedAmount.toLocaleString()}`,
-        },
-      ]
-    : [];
+    const hasProblems = data && (data.disputedCount > 0 || data.refundedCount > 0);
 
     return (
-    <div className={styles.wrapper}>
-      <div className={styles.header}>
-        <p className={styles.sectionLabel}>Analytics</p>
-        <select
-          className={styles.periodSelect}
-          value={period}
-          onChange={(e) => setPeriod(e.target.value)}
-        >
-          {PERIOD_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {error ? (
-  <div className={styles.errorRow}>
-    <p className={styles.errorText}>{error}</p>
-    <button className={styles.retryBtn} onClick={fetchAnalytics}>
-      Try Again
-    </button>
-  </div>
-) : null}
-
-      {loading ? (
-        <p className={styles.loadingText}>Loading analytics...</p>
-        
-      ) : (
-        <div className={styles.scrollRow}>
-          {cards.map((card) => (
-            <div key={card.label} className={styles.card}>
-              <p className={styles.cardLabel}>{card.label}</p>
-              <p className={styles.cardValue}>{card.value}</p>
+        <div className={styles.wrapper}>
+            <div className={styles.header}>
+                <p className={styles.title}>Sales</p>
+                <select className={styles.periodSelect} value={period} onChange={(e) => setPeriod(e.target.value)}>
+                    {PERIOD_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                            {option.label}
+                        </option>
+                    ))}
+                </select>
             </div>
-          ))}
+
+            {error ? (
+                <div className={styles.errorBox}>
+                    <p className={styles.errorText}>{error}</p>
+                    <button className={styles.retryBtn} onClick={fetchAnalytics}>
+                        Try again
+                    </button>
+                </div>
+            ) : null}
+
+            {!data && !error ? (
+                <div className={styles.cards}>
+                    {[1, 2, 3, 4].map((n) => (
+                        <div key={n} className={`${styles.card} ${styles.skeleton}`} />
+                    ))}
+                </div>
+            ) : null}
+
+            {data ? (
+                <div className={styles.cards}>
+                    {cards.map((card) => (
+                        <div key={card.label} className={styles.card}>
+                            <p className={styles.cardLabel}>{card.label}</p>
+                            <p className={styles.cardValue}>{card.value}</p>
+                            <p className={styles.cardHint}>{card.hint}</p>
+                        </div>
+                    ))}
+                </div>
+            ) : null}
+
+            {hasProblems ? (
+                <div className={styles.problems}>
+                    {data.disputedCount > 0 ? (
+                        <p className={styles.problemRow}>
+                            <span className={styles.dotWarn} />
+                            {data.disputedCount} disputed · {naira(data.disputedAmount)}
+                        </p>
+                    ) : null}
+                    {data.refundedCount > 0 ? (
+                        <p className={styles.problemRow}>
+                            <span className={styles.dotMuted} />
+                            {data.refundedCount} refunded · {naira(data.refundedAmount)}
+                        </p>
+                    ) : null}
+                </div>
+            ) : null}
         </div>
-      )}
-    </div>
-  );
+    );
 };
 
 export default AnalyticsSection;

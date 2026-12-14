@@ -1,261 +1,192 @@
-*{
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    font-family: sans-serif;
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-.container{
-    width: 100%;
+.inputRow {
+  display: flex;
+  gap: var(--space-1);
 }
 
-/* success  message*/
-.success{
-    color: #15803d;
-    font-size: 12px;
-    background-color: #f0fdf4;
-    border: 1px solid #bbf7d0;
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin-bottom: 16px;
-    align-items: center;
-    width: 60%;
-}
-
-/* error message */
-.error {
-    color: red;
-    font-size: 12px;
-    background-color: #fef2f2;
-    border: 1px solid #fecaca;
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin-bottom: 16px;
-}
-
-/* input row */
-.inputRow{
-    display: flex;
-    gap: 10px;
-    margin-bottom: 24px;
-    align-items: center;
-}
-
-.input{
-    flex: 1;
-    padding: 10px 14px;
-    border: 1.5px solid #ddd6fe;
-    border-radius: 8px;
-    font-size: 13px;
-    color: #1e1b2e;
-    background-color: #faf8ff;
-    outline: none;
-    transition: border-color 0.2s;
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+  outline: none;
 }
 
 .input:focus {
-    border-color: #7c3aed;
-    background-color: #ffffff;
+  border-color: var(--brand);
 }
 
-.addButton {
-    padding: 8px 16px;
-    background-color: #7c3aed;
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 700;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background-color 0.2s;
-    white-space: nowrap;
+.saveBtn,
+.ghostBtn,
+.dangerBtn {
+  padding: 0 16px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
-.addButton:hover {
-    background-color: #6d28d9;
+.saveBtn {
+  background: var(--brand);
+  color: #fff;
+  border: none;
 }
 
-.addButton:disabled {
-    background-color: #a78bfa;
-    cursor: not-allowed;
+.saveBtn:disabled,
+.dangerBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
-
-.cancelButton {
-    padding: 8px 16px;
-    background-color: #f3f4f6;
-    color: #374151;
-    font-size: 13px;
-    font-weight: 600;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background-color 0.2s;
-    white-space: nowrap;
+.ghostBtn {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 11px 16px;
 }
 
-.cancelButton:hover {
-    background-color: #e5e7eb;
+.dangerBtn {
+  background: var(--danger);
+  color: #fff;
+  border: none;
+  padding: 11px 16px;
 }
 
-/* loading text */
-.loading {
-    font-size: 15px;
-    color: #6b7280;
-    text-align: center;
-    padding: 40px 0;
+.error,
+.success {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: var(--fs-sm);
 }
 
-/* empty state */
+.error {
+  background: #fef2f2;
+  color: var(--danger);
+}
+
+.success {
+  background: #f0fdf4;
+  color: var(--success);
+}
+
 .empty {
-    font-size: 15px;
-    color: #6b7280;
-    text-align: center;
-    padding: 40px 0;
+  margin: var(--space-2) 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: center;
 }
 
-/* categories list */
 .list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+  display: flex;
+  flex-direction: column;
 }
 
-/* each category row */
-.categoryRow {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background-color: #ffffff;
-    border: 1px solid #ede9fe;
-    border-radius: 10px;
-    padding: 12px 14px;
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 12px 0;
 }
 
-.categoryName {
-    font-size: 13px;
-    font-weight: 600;
-    color: #1e1b2e;
+.row + .row {
+  border-top: 1px solid var(--line);
 }
 
-.actions {
-    display: flex;
-    gap: 8px;
+.rowInfo {
+  flex: 1;
+  min-width: 0;
 }
 
-.editButton {
-    padding: 6px 12px;
-    background-color: #ede9fe;
-    color: #7c3aed;
-    border: none;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.2s;
+.name {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.editButton:hover {
-    background-color: #ddd6fe;
+.count {
+  margin: 2px 0 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
 }
 
-.deleteButton {
-    padding: 6px 12px;
-    background-color: #fef2f2;
-    color: #dc2626;
-    border: none;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.2s;
+.editBtn,
+.deleteBtn {
+  padding: 7px 12px;
+  border: none;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.deleteButton:hover {
-    background-color: #fee2e2;
+.editBtn {
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 
-/* delete warning overlay */
-.overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background-color: rgba(0, 0, 0, 0.5);
-    z-index: 200;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
+.deleteBtn {
+  background: #fef2f2;
+  color: var(--danger);
 }
 
-/* popup card */
-.popup {
-    background-color: #ffffff;
-    border-radius: 12px;
-    padding: 20px 16px;
-    width: 100%;
-    max-width: 400px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+.confirmOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  background: rgba(23, 21, 31, 0.5);
 }
 
-
-.popupTitle {
-    font-size: 15px;
-    font-weight: 800;
-    color: #1e1b2e;
-    margin-bottom: 12px;
+.confirm {
+  width: 100%;
+  max-width: 360px;
+  padding: var(--space-3);
+  background: var(--surface);
+  border-radius: 16px;
+  box-sizing: border-box;
 }
 
-.popupText {
-    font-size: 13px;
-    color: #374151;
-    line-height: 1;
-    margin-bottom: 16px;
+.confirmTitle {
+  margin: 0 0 6px 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
 }
 
-.popupButtons {
-    display: flex;
-    gap: 12px;
+.confirmText {
+  margin: 0 0 var(--space-3) 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--muted);
 }
 
-.cancelPopupButton {
-    flex: 1;
-    padding: 10px;
-    background-color: #f3f4f6;
-    color: #374151;
-    font-size: 13px;
-    font-weight: 600;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background-color 0.2s;
+.confirmBtns {
+  display: flex;
+  gap: var(--space-1);
 }
 
-.cancelPopupButton:hover {
-    background-color: #e5e7eb;
-}
-
-
-.confirmDeleteButton {
-    flex: 1;
-    padding: 10px;
-    background-color: #dc2626;
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 700;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background-color 0.2s;
-}
-
-.confirmDeleteButton:hover {
-    background-color: #b91c1c;
-}
-
-.confirmDeleteButton:disabled {
-    background-color: #fca5a5;
-    cursor: not-allowed;
+.confirmBtns > * {
+  flex: 1;
 }

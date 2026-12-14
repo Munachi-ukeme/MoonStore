@@ -682,6 +682,19 @@ export const getAnalyticsSummary = async (period) => {
   }
 };
 
+export const getDashboardOverview = async (days = 7) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/analytics/overview?days=${days}`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.error || json.message || "Could not load the dashboard" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not load the dashboard" };
+  }
+};
+
 // ================= REVIEWS =================
 
 export const getOrderReviewStatus = async (conversationId, sessionId) => {

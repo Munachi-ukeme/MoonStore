@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { trackProductClick, getProduct, getStore, getProductReviews } from "../api/api";
+import { trackProductClick, trackStoreVisit, getProduct, getStore, getProductReviews } from "../api/api";
 import { getOrCreateSessionId } from "../utils/session";
 import styles from "./ProductPage.module.css";
 import Navbar from "../buyerComponent/Navbar";
@@ -54,6 +54,11 @@ const ProductPage = () => {
                 return;
             }
             setStore(storeData.store);
+            trackStoreVisit({
+                sellerId: storeData.store._id,
+                sessionId: getOrCreateSessionId(),
+                referrer: document.referrer || "",
+            });
             setProduct(productData.product);
             setDeliveryZones(storeData.store.deliveryOptions || []);
 

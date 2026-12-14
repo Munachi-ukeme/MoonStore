@@ -2,155 +2,160 @@ import { useState } from "react";
 import { deleteProduct, updateProduct } from "../api/api";
 import styles from "./ProductTable.module.css";
 
-function ProductTable({ products, categories, onEdit, onDeleted, onStockToggle, sellerSlug }) {
-    const [showDeleteWarning, setShowDeleteWarning] = useState(false);
-    const [selectedProduct, setSelectedProduct] = useState(null);
-    const [deleteLoading, setDeleteLoading] = useState(false);
-    const [error, setError] = useState(null);
-    const [copiedId, setCopiedId] = useState(null);
+const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
 
-    const truncateDescription = (text) => {
-        if (!text) return "No description";
-        if (text.length > 50) return text.substring(0, 50) + "...";
-        return text;
-    };
+const ProductTable = ({ products, categories, onEdit, onDeleted, onStockToggle, sellerSlug }) => {
+    const [toDelete, setToDelete] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const [togglingId, setTogglingId] = useState(null);
+    const [copiedId, setCopiedId] = useState(null);
+    const [message, setMessage] = useState(null);
 
     const getCategoryName = (categoryId) => {
-        const category = categories.find((cat) => cat._id === categoryId);
-        if (category) return category.name;
-        return "Uncategorized";
+        const id = categoryId?._id || categoryId;
+        const category = categories.find((cat) => cat._id === id);
+        return category ? category.name : "Uncategorized";
     };
 
-    const handleCopyLink = (product) => {
+    const handleCopyLink = async (product) => {
         const link = `https://moonstore.ng/${sellerSlug}/${product.slug}`;
-        navigator.clipboard.writeText(link);
-        setCopiedId(product._id);
-        setTimeout(() => setCopiedId(null), 2000);
-    };
 
-    const handleDeleteClick = (product) => {
-        setSelectedProduct(product);
-        setShowDeleteWarning(true);
+        try {
+            await navigator.clipboard.writeText(link);
+            setCopiedId(product._id);
+            setTimeout(() => setCopiedId(null), 2000);
+        } catch {
+            setMessage({ title: "Could not copy", text: `Please copy the link yourself: ${link}` });
+        }
     };
 
     const handleConfirmDelete = async () => {
-        setDeleteLoading(true);
-        setError(null);
-        const data = await deleteProduct(selectedProduct._id);
-        setDeleteLoading(false);
+        setDeleting(true);
+        const data = await deleteProduct(toDelete._id);
+        setDeleting(false);
 
         if (data.error) {
-            setError(data.error);
-            setShowDeleteWarning(false);
+            setToDelete(null);
+            setMessage({ title: "Product not deleted", text: data.error });
             return;
         }
 
-        setShowDeleteWarning(false);
-        setSelectedProduct(null);
-        onDeleted(selectedProduct._id);
-    };
-
-    const handleCancelDelete = () => {
-        setShowDeleteWarning(false);
-        setSelectedProduct(null);
+        const deletedId = toDelete._id;
+        setToDelete(null);
+        onDeleted(deletedId);
     };
 
     const handleStockToggle = async (product) => {
+        setTogglingId(product._id);
+
         const formData = new FormData();
         formData.append("inStock", !product.inStock);
         const data = await updateProduct(product._id, formData);
+
+        setTogglingId(null);
+
         if (data.error) {
-            setError(data.error);
+            setMessage({ title: "Stock not changed", text: data.error });
             return;
         }
+
         onStockToggle(product._id, !product.inStock);
     };
 
     return (
         <div className={styles.container}>
-            {error ? <p className={styles.error}>{error}</p> : null}
+            <div className={styles.grid}>
+                {products.map((product) => {
+                    const cover = product.images && product.images[0] ? product.images[0] : "";
+                    const tracksStock = typeof product.stockCount === "number";
+                    const lowStock = tracksStock && product.stockCount > 0 && product.stockCount <= 3;
 
-            {products.length === 0 ? (
-                <p className={styles.empty}>You have not added any product yet.</p>
-            ) : null}
-
-            {products.length > 0 ? (
-                <div className={styles.cards}>
-                    {products.map((product) => (
+                    return (
                         <div key={product._id} className={styles.card}>
-
-                            {/* copy link button — top right */}
-                            <button
-                                className={styles.copyLinkBtn}
-                                onClick={() => handleCopyLink(product)}
-                            >
-                                {copiedId === product._id ? "✓ Copied!" : "Copy Link"}
-                            </button>
-
-                            <div className={styles.cardTop}>
-                                {product.images && product.images[0] ? (
+                            <div className={styles.imageWrap}>
+                                {cover ? (
                                     <img
-                                        src={product.images[0]}
+                                        src={cover}
                                         alt={product.name}
-                                        className={styles.productImage}
+                                        className={product.inStock ? styles.image : `${styles.image} ${styles.imageDim}`}
+                                        loading="lazy"
                                     />
-                                ) : null}
+                                ) : (
+                                    <div className={styles.noImage}>No photo</div>
+                                )}
 
-                                <div className={styles.productInfo}>
-                                    <p className={styles.productName}>{product.name}</p>
-                                    <p className={styles.price}>₦{product.price.toLocaleString()}</p>
-                                    <p className={styles.category}>{getCategoryName(product.categoryId)}</p>
-                                    <p className={styles.description}>{truncateDescription(product.description)}</p>
-                                </div>
+                                <button className={styles.copyBtn} onClick={() => handleCopyLink(product)}>
+                                    {copiedId === product._id ? "Copied" : "Copy link"}
+                                </button>
                             </div>
 
-                            <div className={styles.cardBottom}>
+                            <div className={styles.body}>
+                                <p className={styles.name}>{product.name}</p>
+                                <p className={styles.price}>{naira(product.price)}</p>
+                                <p className={styles.meta}>
+                                    {getCategoryName(product.categoryId)}
+                                    {tracksStock ? (
+                                        <span className={lowStock ? styles.lowStock : styles.stockCount}>
+                                            {` · ${product.stockCount} in stock`}
+                                        </span>
+                                    ) : null}
+                                </p>
+
                                 <button
-                                    className={product.inStock ? styles.inStock : styles.soldOut}
+                                    className={product.inStock ? `${styles.stockBtn} ${styles.stockOn}` : `${styles.stockBtn} ${styles.stockOff}`}
                                     onClick={() => handleStockToggle(product)}
+                                    disabled={togglingId === product._id}
                                 >
-                                    {product.inStock ? "In Stock" : "Sold Out"}
+                                    <span className={styles.dot} />
+                                    {product.inStock ? "In stock" : "Sold out"}
                                 </button>
 
                                 <div className={styles.actions}>
-                                    <button className={styles.editButton} onClick={() => onEdit(product)}>
+                                    <button className={styles.editBtn} onClick={() => onEdit(product)}>
                                         Edit
                                     </button>
-                                    <button className={styles.deleteButton} onClick={() => handleDeleteClick(product)}>
+                                    <button className={styles.deleteBtn} onClick={() => setToDelete(product)}>
                                         Delete
                                     </button>
                                 </div>
                             </div>
                         </div>
-                    ))}
-                </div>
-            ) : null}
+                    );
+                })}
+            </div>
 
-            {showDeleteWarning ? (
+            {toDelete ? (
                 <div className={styles.overlay}>
                     <div className={styles.popup}>
-                        <h3 className={styles.popupTitle}>Delete Product</h3>
+                        <h3 className={styles.popupTitle}>Delete this product?</h3>
                         <p className={styles.popupText}>
-                            You are about to delete{" "}
-                            <strong>{selectedProduct?.name}</strong>. This cannot be undone.
+                            <strong>{toDelete.name}</strong> will be removed from your store. This cannot be undone.
                         </p>
                         <div className={styles.popupButtons}>
-                            <button className={styles.cancelButton} onClick={handleCancelDelete}>
-                                Cancel
+                            <button className={styles.cancelBtn} onClick={() => setToDelete(null)}>
+                                Keep it
                             </button>
-                            <button
-                                className={styles.confirmDeleteButton}
-                                onClick={handleConfirmDelete}
-                                disabled={deleteLoading}
-                            >
-                                {deleteLoading ? "Deleting..." : "Yes, Delete"}
+                            <button className={styles.confirmBtn} onClick={handleConfirmDelete} disabled={deleting}>
+                                {deleting ? "Deleting..." : "Yes, delete"}
                             </button>
                         </div>
                     </div>
                 </div>
             ) : null}
+
+            {message ? (
+                <div className={styles.overlay}>
+                    <div className={styles.popup}>
+                        <h3 className={styles.popupTitle}>{message.title}</h3>
+                        <p className={styles.popupText}>{message.text}</p>
+                        <button className={styles.okBtn} onClick={() => setMessage(null)}>
+                            OK
+                        </button>
+                    </div>
+                </div>
+            ) : null}
         </div>
     );
-}
+};
 
 export default ProductTable;

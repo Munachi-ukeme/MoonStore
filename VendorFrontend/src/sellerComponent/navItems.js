@@ -36,8 +36,7 @@ export const NAV_ITEMS = [
         Icon: IoShirtOutline,
         ActiveIcon: IoShirt,
         needsPayout: true,
-        // categories live inside Products
-        isActive: (path) => path.startsWith("/dashboard/products") || path.startsWith("/dashboard/categories"),
+        isActive: (path) => path.startsWith("/dashboard/products"),
     },
     {
         key: "settings",

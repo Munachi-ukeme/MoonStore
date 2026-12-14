@@ -1,286 +1,270 @@
-*{
-    margin: 0;
-    padding: 0;
-    font-family: sans-serif;
-    box-sizing: border-box;
+.container {
+  width: 100%;
 }
 
-.container{
-    width: 100%;
+/* phones: 2 across. tablet: 3. desktop: 4 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 
 .card {
-    position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 
-.copyLinkBtn {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    background: #6c47ff;
-    color: #fff;
-    border: none;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 4px 10px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background 0.2s;
-    z-index: 1;
+.imageWrap {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  background: var(--brand-soft);
 }
 
-.copyLinkBtn:hover {
-    background: #5538e0;
-}
-/* error message */
-.error{
-    color: red;
-    font-size: 13px;
-    background-color: #fef2f2;
-    border: 1px solid #fecaca;
-    padding: 10px 14px;
-    margin-bottom: 16px;
-    border-radius: 8px;
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
-/* empty state */
-.empty{
-    font-size: 15px;
-    color: #6b7280;
-    text-align: center;
-    padding: 40px 0;
+.imageDim {
+  opacity: 0.45;
 }
 
-/* cards wrapper */
-.cards {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+.noImage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 
-/* each product card */
-.card {
-    background-color: #ffffff;
-    border: 1px solid #ede9fe;
-    border-radius: 12px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
+.copyBtn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--brand);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-/* top section — image and product info */
-.cardTop {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
+.copyBtn:hover {
+  background: #fff;
 }
 
-.productImage{
-    width: 60px;
-    height: 60px;
-    border-radius: 8px;
-    object-fit: cover;
-    border: 1px solid #ede9fe;
-    flex-shrink: 0;
-    }
-
-/* product info beside image */
-.productInfo {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 1;
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-2);
 }
 
-.productName {
-    font-size: 13px;
-    font-weight: 700;
-    color: #1e1b2e;
+.name {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-/* price */
 
 .price {
-    font-size: 13px;
-    font-weight: 600;
-    color: #7c3aed;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
 }
 
-
-.category {
-    font-size: 11px;
-    color: #6b7280;
+.meta {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.description {
-    font-size: 12px;
-    color: #6b7280;
-    line-height: 1.4;
+.stockCount {
+  color: var(--muted);
 }
 
-/* bottom section — stock and actions */
-.cardBottom {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-top: 1px solid #f5f3ff;
-    padding-top: 10px;
+.lowStock {
+  color: var(--warning);
+  font-weight: 600;
 }
 
-
-/* stock status button */
-.inStock {
-    padding: 4px 10px;
-    background-color: #f0fdf4;
-    color: #15803d;
-    border: 1px solid #bbf7d0;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.2s;
+.stockBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.inStock:hover{
-    background-color: #dcfce7;
+.stockBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
-.soldOut {
-    padding: 4px 10px;
-    background-color: #fef2f2;
-    color: #dc2626;
-    border: 1px solid #fecaca;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.2s;
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
-.soldOut:hover{
-    background-color: #fee2e2;
+.stockOn {
+  background: #f0fdf4;
+  color: var(--success);
 }
 
-/* edit and delete buttons */
-.actions{
-    display: flex;
-    gap: 10px;
+.stockOff {
+  background: #fef2f2;
+  color: var(--danger);
 }
 
-.editButton {
-    padding: 6px 12px;
-    background-color: #ede9fe;
-    color: #7c3aed;
-    border: none;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.2s;
+.actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
 }
 
-.editButton:hover{
-    background-color: #ddd6fe;
+.editBtn,
+.deleteBtn {
+  flex: 1;
+  padding: 8px 0;
+  border: none;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-
-.deleteButton {
-    padding: 6px 12px;
-    background-color: #fef2f2;
-    color: #dc2626;
-    border: none;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.2s;
+.editBtn {
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 
-.deleteButton:hover{
-    background-color: #fee2e2;
+.editBtn:hover {
+  background: #e6e0ff;
 }
 
- /* delete warning overlay */
-    .overlay{
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background-color: rgba(0, 0, 0, 0.5);
-        z-index: 200;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 20px;
-    }
+.deleteBtn {
+  background: #fef2f2;
+  color: var(--danger);
+}
 
-    /* popup card */
-    .popup{
-        background-color: #ffffff;
-        border-radius: 12px;
-        padding: 20px 16px;
-        width: 100%;
-        max-width: 400px;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-    }
+.deleteBtn:hover {
+  background: #fee2e2;
+}
 
-    .popupTitle{
-        font-size: 15px;
-        font-weight: 800;
-        color: #1e1b2e;
-        margin-bottom: 12px;
-    }
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  background: rgba(23, 21, 31, 0.5);
+}
 
-    .popupText{
-        font-size: 13px;
-        color: #374151;
-        line-height: 1.6;
-        margin-bottom: 16px;
-    }
+.popup {
+  width: 100%;
+  max-width: 360px;
+  padding: var(--space-3);
+  background: var(--surface);
+  border-radius: 16px;
+  box-sizing: border-box;
+}
 
-    .popupButtons{
-        display: flex;
-        gap: 12px;
-    }
+.popupTitle {
+  margin: 0 0 6px 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
+}
 
-    .cancelButton{
-        flex: 1;
-        padding: 10px;
-        background-color: #f3f4f6;
-        color: #374151;
-        font-size: 13px;
-        font-weight: 600;
-        border: none;
-        border-radius: 8px;
-        cursor: pointer;
-        transition: background-color 0.2s;
-    }
+.popupText {
+  margin: 0 0 var(--space-3) 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--muted);
+  word-break: break-word;
+}
 
-    .cancelButton:hover{
-        background-color: #e5e7eb;
-    }
+.popupButtons {
+  display: flex;
+  gap: var(--space-1);
+}
 
-    .confirmDeleteButton{
-        flex: 1;
-        padding: 10px;
-        background-color: #dc2626;
-        color: #ffffff;
-        font-size: 13px;
-        font-weight: 700;
-        border: none;
-        border-radius: 8px;
-        cursor: pointer;
-        transition: background-color 0.2s;
-    }
+.cancelBtn,
+.confirmBtn,
+.okBtn {
+  flex: 1;
+  padding: 12px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
 
-    .confirmDeleteButton:hover{
-        background-color: #b91c1c;
-    }
+.cancelBtn {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
 
-    .confirmDeleteButton:disabled{
-        background-color: #fca5a5;
-        cursor: not-allowed;
-    }
+.confirmBtn {
+  background: var(--danger);
+  color: #fff;
+  border: none;
+}
+
+.confirmBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.okBtn {
+  width: 100%;
+  background: var(--brand);
+  color: #fff;
+  border: none;
+}
+
+@media (min-width: 640px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+}

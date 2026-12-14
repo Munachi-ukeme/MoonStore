@@ -1,39 +1,34 @@
 import { useState, useEffect } from "react";
-import { createProduct, updateProduct, getCategories } from "../api/api";
+import { createProduct, updateProduct, createCategory } from "../api/api";
 import imageCompression from "browser-image-compression";
 import styles from "./ProductForm.module.css";
 
-const ProductForm = ({ editingProduct, onSaved, onCancel }) => {
-    const maxImages = 5;
+const MAX_IMAGES = 5;
+const SIZE_SUGGESTIONS = ["XS", "S", "M", "L", "XL", "XXL"];
+const COLOR_SUGGESTIONS = ["Black", "White", "Red", "Blue", "Green", "Brown", "Pink", "Yellow"];
+const NEW_CATEGORY = "__new__";
 
+const ProductForm = ({ editingProduct, categories, onCategoryCreated, onSaved, onCancel }) => {
     const [name, setName] = useState("");
+    const [price, setPrice] = useState("");
     const [description, setDescription] = useState("");
     const [categoryId, setCategoryId] = useState("");
+    const [stockCount, setStockCount] = useState("");
     const [images, setImages] = useState([]);
+    const [previews, setPreviews] = useState([]);
     const [colors, setColors] = useState([]);
     const [sizes, setSizes] = useState([]);
     const [colorInput, setColorInput] = useState("");
     const [sizeInput, setSizeInput] = useState("");
-    const [categories, setCategories] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState(null);
-    const [originalPrice, setOriginalPrice] = useState("");
-    const [stockCount, setStockCount] = useState("");
-
-    useEffect(() => {
-        const loadCategories = async () => {
-            const data = await getCategories();
-            if (!data.error) {
-                setCategories(data);
-            }
-        };
-        loadCategories();
-    }, []);
+    const [newCategoryName, setNewCategoryName] = useState("");
+    const [creatingCategory, setCreatingCategory] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [popup, setPopup] = useState(null);
 
     useEffect(() => {
         if (editingProduct) {
             setName(editingProduct.name || "");
-            setOriginalPrice(editingProduct.price || "");
+            setPrice(editingProduct.price || "");
             setDescription(editingProduct.description || "");
             setCategoryId(editingProduct.categoryId?._id || editingProduct.categoryId || "");
             setColors(editingProduct.colors || []);
@@ -43,350 +38,402 @@ const ProductForm = ({ editingProduct, onSaved, onCancel }) => {
                     ? ""
                     : String(editingProduct.stockCount)
             );
-
-        } else {
-            setName("");
-            setOriginalPrice("");
-            setDescription("");
-            setCategoryId("");
-            setImages([]);
-            setColors([]);
-            setSizes([]);
-            setStockCount("");
         }
     }, [editingProduct]);
 
-    const handleAddColor = () => {
-        const trimmed = colorInput.trim();
-        if (!trimmed || colors.includes(trimmed)) return;
-        setColors([...colors, trimmed]);
-        setColorInput("");
+    // small previews of the chosen photos; the links are released when the photos change
+    useEffect(() => {
+        const urls = images.map((file) => URL.createObjectURL(file));
+        setPreviews(urls);
+
+        return () => {
+            urls.forEach((url) => URL.revokeObjectURL(url));
+        };
+    }, [images]);
+
+    // when editing, the photos already saved on the product
+    const currentImages = editingProduct && Array.isArray(editingProduct.images) ? editingProduct.images : [];
+    const showCurrent = currentImages.length > 0 && images.length === 0;
+    const replacingCurrent = currentImages.length > 0 && images.length > 0;
+
+    const toggleValue = (list, setList, value) => {
+        setList(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
     };
 
-    const handleRemoveColor = (colorToRemove) => {
-        setColors(colors.filter((color) => color !== colorToRemove));
-    };
-
-    const handleAddSize = () => {
-        const trimmed = sizeInput.trim();
-        if (!trimmed || sizes.includes(trimmed)) return;
-        setSizes([...sizes, trimmed]);
-        setSizeInput("");
-    };
-
-    const handleRemoveSize = (sizeToRemove) => {
-        setSizes(sizes.filter((size) => size !== sizeToRemove));
+    const addTypedValue = (list, setList, input, setInput) => {
+        const value = input.trim();
+        if (!value || list.includes(value)) return;
+        setList([...list, value]);
+        setInput("");
     };
 
     const handleImageChange = (e) => {
-        const selectedFiles = Array.from(e.target.files);
-        const totalImageCount = images.length + selectedFiles.length;
+        const selected = Array.from(e.target.files);
+        e.target.value = null;
 
-        if (totalImageCount > maxImages) {
-            setError(`You can only upload a maximum of ${maxImages} images per product.`);
-            e.target.value = null;
+        if (images.length + selected.length > MAX_IMAGES) {
+            setPopup({ title: "Too many photos", text: `You can add up to ${MAX_IMAGES} photos for one product.` });
             return;
         }
-        setError(null);
-        setImages([...images, ...selectedFiles]);
+
+        setImages([...images, ...selected]);
     };
 
-    const handleRemoveStagedImage = (indexToRemove) => {
-        setImages(images.filter((_, index) => index !== indexToRemove));
+    const handleCategorySelect = (value) => {
+        setCategoryId(value);
+        setNewCategoryName("");
     };
 
-    const handleSave = async (e) => {
-        if (e) e.preventDefault();
-        setError(null);
+    const handleCreateCategory = async () => {
+        const categoryName = newCategoryName.trim();
 
-        if (!name) {
-            setError("Product name is required.");
+        if (!categoryName) {
+            setPopup({ title: "One more step", text: "Please type the new category name." });
             return;
         }
 
-        if (!originalPrice) {
-            setError("Price is required.");
+        setCreatingCategory(true);
+        const data = await createCategory(categoryName);
+        setCreatingCategory(false);
+
+        if (data.error) {
+            setPopup({ title: "Category not added", text: data.error });
             return;
         }
 
-        if (!categoryId) {
-            setError("Please select a category.");
-            return;
-        }
+        onCategoryCreated(data);
+        setCategoryId(data._id);
+        setNewCategoryName("");
+    };
 
+    const handleSave = async () => {
         if (!editingProduct && images.length === 0) {
-            setError("Please upload at least one image.");
+            setPopup({ title: "One more step", text: "Please add at least one photo of the product." });
+            return;
+        }
+
+        if (!name.trim()) {
+            setPopup({ title: "One more step", text: "Please enter the product name." });
+            return;
+        }
+
+        if (!price || Number(price) <= 0) {
+            setPopup({ title: "One more step", text: "Please enter the price. It must be more than 0." });
+            return;
+        }
+
+        if (!categoryId || categoryId === NEW_CATEGORY) {
+            setPopup({ title: "One more step", text: "Please choose a category, or add a new one." });
             return;
         }
 
         if (stockCount !== "" && (isNaN(stockCount) || Number(stockCount) < 0)) {
-            setError("Stock count must be a valid number (0 or more).");
+            setPopup({ title: "Check the stock", text: "Stock must be a number, 0 or more. Leave it empty if you do not want to track stock." });
             return;
         }
 
-        setLoading(true);
+        setSaving(true);
 
         const formData = new FormData();
-        formData.append("name", name);
-        formData.append("price", originalPrice);
+        formData.append("name", name.trim());
+        formData.append("price", price);
         formData.append("description", description);
         formData.append("categoryId", categoryId);
         formData.append("colors", JSON.stringify(colors));
         formData.append("sizes", JSON.stringify(sizes));
 
+    
+
         if (stockCount !== "") {
             formData.append("stockCount", stockCount);
         }
 
-        if (images.length > 0) {
-            const compressionOptions = {
-                maxSizeMB: 1,
-                maxWidthOrHeight: 1200,
-                useWebWorker: true,
-                initialQuality: 0.85
-            };
-
-            try {
-                for (let i = 0; i < images.length; i++) {
-                    const originalImage = images[i];
-
-                    if (originalImage.size > 400 * 1024) {
-                        const compressedFile = await imageCompression(originalImage, compressionOptions);
-                        formData.append("images", compressedFile, originalImage.name);
-                    } else {
-                        formData.append("images", originalImage);
-                    }
+        try {
+            for (const original of images) {
+                if (original.size > 400 * 1024) {
+                    const compressed = await imageCompression(original, {
+                        maxSizeMB: 1,
+                        maxWidthOrHeight: 1200,
+                        useWebWorker: true,
+                        initialQuality: 0.85,
+                    });
+                    formData.append("images", compressed, original.name);
+                } else {
+                    formData.append("images", original);
                 }
-            } catch (err) {
-                console.error("Compression subsystem failure:", err);
-                setError("Failed to optimize images for upload. Please try again.");
-                setLoading(false);
-                return;
             }
+        } catch (err) {
+            setSaving(false);
+            setPopup({ title: "Photo problem", text: "We could not prepare your photos. Please try again." });
+            return;
         }
 
-        let data;
-        if (editingProduct) {
-            data = await updateProduct(editingProduct._id, formData);
-        } else {
-            data = await createProduct(formData);
-        }
+        const data = editingProduct
+            ? await updateProduct(editingProduct._id, formData)
+            : await createProduct(formData);
 
-        setLoading(false);
+        setSaving(false);
 
         if (data.error) {
-            setError(data.error);
+            setPopup({ title: "Product not saved", text: data.error });
             return;
         }
 
         onSaved(data);
     };
 
-   const handlePriceChange = (e) => {
-    setOriginalPrice(e.target.value);
-};
-
     return (
-        <div className={styles.container}>
-            <h3 className={styles.title}>
-                {editingProduct ? "Edit Product" : "Add New Product"}
-            </h3>
-
-            {error && <p className={styles.error}>{error}</p>}
-
-            <div className={styles.field}>
-                <label className={styles.label}>Product Name</label>
-                <input
-                    type="text"
-                    value={name}
-                    className={styles.input}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g Ankara Gown"
-                />
+        <div className={styles.form}>
+            <div className={styles.header}>
+                <h3 className={styles.title}>{editingProduct ? "Edit product" : "Add product"}</h3>
+                <button className={styles.closeBtn} onClick={onCancel} aria-label="Close">
+                    ✕
+                </button>
             </div>
 
-            <div className={styles.field}>
-                <label className={styles.label}>Price (₦)</label>
-                <input
-                    type="number"
-                    value={originalPrice}
-                    className={styles.input}
-                    onChange={handlePriceChange}
-                    placeholder="e.g 15,000.00"
-                />
-               
-            </div>
+            <div className={styles.body}>
+                <div className={styles.field}>
+                    <label className={styles.label}>
+                        Photos
+                        <span className={styles.counter}>
+                            {showCurrent ? `${currentImages.length} current` : `${images.length}/${MAX_IMAGES}`}
+                        </span>
+                    </label>
 
-            <div className={styles.field}>
-                <label className={styles.label}>Stock Count (optional)</label>
-                <input
-                    type="number"
-                    value={stockCount}
-                    className={styles.input}
-                    onChange={(e) => setStockCount(e.target.value)}
-                    placeholder="e.g 20"
-                    min="0"
-                />
-                <p className={styles.hint}>
-                    Leave blank if you don't want to track stock for this product. Once set, we'll show buyers how many are left and email you when stock is low.
-                </p>
-            </div>
+                    <div className={styles.photoGrid}>
+                        {showCurrent
+                            ? currentImages.map((url, index) => (
+                                  <div key={url} className={styles.photo}>
+                                      <img src={url} alt={`Current photo ${index + 1}`} className={styles.photoImg} />
+                                      {index === 0 ? <span className={styles.cover}>Cover</span> : null}
+                                  </div>
+                              ))
+                            : null}
 
-            <div className={styles.field}>
-                <label className={styles.label}>Description</label>
-                <textarea
-                    value={description}
-                    className={styles.textarea}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Describe your product..."
-                    rows={4}
-                />
-            </div>
-
-            <div className={styles.field}>
-                <label className={styles.label}>Category</label>
-                <select
-                    value={categoryId}
-                    className={styles.select}
-                    onChange={(e) => setCategoryId(e.target.value)}
-                >
-                    <option value="">Select a category</option>
-                    {categories.map((cat) => (
-                        <option key={cat._id} value={cat._id}>
-                            {cat.name}
-                        </option>
-                    ))}
-                </select>
-            </div>
-
-            <div className={styles.field}>
-                <label className={styles.label}>Images (max {maxImages})</label>
-                <input
-                    type="file"
-                    accept="image/*"
-                    className={styles.input}
-                    onChange={handleImageChange}
-                    multiple
-                    disabled={images.length >= maxImages}
-                />
-                <p className={styles.hint}>
-                    Maximum of {maxImages} images per product
-                </p>
-
-                {images.length > 0 && (
-                    <div className={styles.stagedImages}>
-                        <p className={styles.stagedTitle}>Staged for upload:</p>
-                        {images.map((img, idx) => (
-                            <div key={idx} className={styles.stagedRow}>
-                                <span className={styles.fileName}>{img.name}</span>
+                        {previews.map((url, index) => (
+                            <div key={url} className={styles.photo}>
+                                <img src={url} alt={`Photo ${index + 1}`} className={styles.photoImg} />
+                                {index === 0 ? <span className={styles.cover}>Cover</span> : null}
                                 <button
                                     type="button"
-                                    className={styles.removeFileBtn}
-                                    onClick={() => handleRemoveStagedImage(idx)}
+                                    className={styles.photoRemove}
+                                    onClick={() => setImages(images.filter((_, i) => i !== index))}
+                                    aria-label="Remove photo"
                                 >
-                                    Remove
+                                    ✕
                                 </button>
                             </div>
                         ))}
-                    </div>
-                )}
-            </div>
 
-            <div className={styles.field}>
-                <label className={styles.label}>Colors (optional)</label>
-                <div className={styles.tagInput}>
+                        {images.length < MAX_IMAGES ? (
+                            <label className={styles.photoAdd}>
+                                <input type="file" accept="image/*" multiple className={styles.fileInput} onChange={handleImageChange} />
+                                {showCurrent ? "Replace" : "+ Add"}
+                            </label>
+                        ) : null}
+                    </div>
+
+                    {showCurrent ? (
+                        <p className={styles.photoNote}>
+                            These are your current photos. Tap Replace to choose new ones. The new photos will replace all of these.
+                        </p>
+                    ) : null}
+
+                    {replacingCurrent ? (
+                        <div className={styles.photoNoteRow}>
+                            <p className={styles.photoNote}>These new photos will replace your current photos when you save.</p>
+                            <button type="button" className={styles.linkBtn} onClick={() => setImages([])}>
+                                Keep current photos
+                            </button>
+                        </div>
+                    ) : null}
+                </div>
+
+                <div className={styles.field}>
+                    <label className={styles.label}>Product name</label>
                     <input
                         type="text"
                         className={styles.input}
-                        value={colorInput}
-                        onChange={(e) => setColorInput(e.target.value)}
-                        placeholder="e.g Red"
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                                e.preventDefault();
-                                handleAddColor();
-                            }
-                        }}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="e.g Ankara gown"
                     />
-                    <button
-                        type="button"
-                        className={styles.addTagButton}
-                        onClick={handleAddColor}
-                    >
-                        Add
-                    </button>
                 </div>
 
-                {colors.length > 0 ? (
-                    <div className={styles.tags}>
-                        {colors.map((color) => (
-                            <div key={color} className={styles.tag}>
-                                <span>{color}</span>
-                                <button
-                                    type="button"
-                                    className={styles.removeTag}
-                                    onClick={() => handleRemoveColor(color)}
-                                >
-                                    x
-                                </button>
-                            </div>
-                        ))}
+                <div className={styles.twoCols}>
+                    <div className={styles.field}>
+                        <label className={styles.label}>Price (₦)</label>
+                        <input
+                            type="number"
+                            inputMode="numeric"
+                            className={styles.input}
+                            value={price}
+                            onChange={(e) => setPrice(e.target.value)}
+                            placeholder="e.g 15000"
+                            min="0"
+                        />
                     </div>
-                ) : null}
-            </div>
 
-            <div className={styles.field}>
-                <label className={styles.label}>Sizes (optional)</label>
-                <div className={styles.tagInput}>
-                    <input
-                        type="text"
+                    <div className={styles.field}>
+                        <label className={styles.label}>Stock (optional)</label>
+                        <input
+                            type="number"
+                            inputMode="numeric"
+                            className={styles.input}
+                            value={stockCount}
+                            onChange={(e) => setStockCount(e.target.value)}
+                            placeholder="e.g 20"
+                            min="0"
+                        />
+                    </div>
+                </div>
+                <p className={styles.hint}>
+                    Set the stock and buyers see how many are left, and you get an email when it is low. Leave it empty if you do not want to track stock.
+                </p>
+
+                <div className={styles.field}>
+                    <label className={styles.label}>Category</label>
+                    <select className={styles.input} value={categoryId} onChange={(e) => handleCategorySelect(e.target.value)}>
+                        <option value="">Choose a category</option>
+                        {categories.map((cat) => (
+                            <option key={cat._id} value={cat._id}>
+                                {cat.name}
+                            </option>
+                        ))}
+                        <option value={NEW_CATEGORY}>+ New category</option>
+                    </select>
+
+                    {categoryId === NEW_CATEGORY ? (
+                        <div className={styles.newCategory}>
+                            <input
+                                type="text"
+                                className={styles.input}
+                                value={newCategoryName}
+                                onChange={(e) => setNewCategoryName(e.target.value)}
+                                placeholder="e.g Dresses"
+                                maxLength={40}
+                            />
+                            <button type="button" className={styles.smallBtn} onClick={handleCreateCategory} disabled={creatingCategory}>
+                                {creatingCategory ? "Adding..." : "Add"}
+                            </button>
+                        </div>
+                    ) : null}
+                </div>
+
+                <div className={styles.field}>
+                    <label className={styles.label}>Description (optional)</label>
+                    <textarea
                         className={styles.input}
-                        value={sizeInput}
-                        onChange={(e) => setSizeInput(e.target.value)}
-                        placeholder="e.g M, XL"
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                                e.preventDefault();
-                                handleAddSize();
-                            }
-                        }}
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder="Material, fit, care instructions..."
+                        rows={4}
                     />
-                    <button
-                        type="button"
-                        className={styles.addTagButton}
-                        onClick={handleAddSize}
-                    >
-                        Add
-                    </button>
                 </div>
 
-                {sizes.length > 0 ? (
-                    <div className={styles.tags}>
-                        {sizes.map((size) => (
-                            <div key={size} className={styles.tag}>
-                                <span>{size}</span>
-                                <button
-                                    type="button"
-                                    className={styles.removeTag}
-                                    onClick={() => handleRemoveSize(size)}
-                                >
-                                    x
-                                </button>
-                            </div>
+                <div className={styles.field}>
+                    <label className={styles.label}>Sizes (optional)</label>
+                    <div className={styles.chips}>
+                        {SIZE_SUGGESTIONS.map((size) => (
+                            <button
+                                key={size}
+                                type="button"
+                                className={sizes.includes(size) ? `${styles.chip} ${styles.chipOn}` : styles.chip}
+                                onClick={() => toggleValue(sizes, setSizes, size)}
+                            >
+                                {size}
+                            </button>
                         ))}
+                        {sizes
+                            .filter((size) => !SIZE_SUGGESTIONS.includes(size))
+                            .map((size) => (
+                                <button key={size} type="button" className={`${styles.chip} ${styles.chipOn}`} onClick={() => toggleValue(sizes, setSizes, size)}>
+                                    {size} ✕
+                                </button>
+                            ))}
                     </div>
-                ) : null}
+                    <div className={styles.addRow}>
+                        <input
+                            type="text"
+                            className={styles.input}
+                            value={sizeInput}
+                            onChange={(e) => setSizeInput(e.target.value)}
+                            placeholder="Other size, e.g 42"
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    addTypedValue(sizes, setSizes, sizeInput, setSizeInput);
+                                }
+                            }}
+                        />
+                        <button type="button" className={styles.smallBtn} onClick={() => addTypedValue(sizes, setSizes, sizeInput, setSizeInput)}>
+                            Add
+                        </button>
+                    </div>
+                </div>
+
+                <div className={styles.field}>
+                    <label className={styles.label}>Colors (optional)</label>
+                    <div className={styles.chips}>
+                        {COLOR_SUGGESTIONS.map((color) => (
+                            <button
+                                key={color}
+                                type="button"
+                                className={colors.includes(color) ? `${styles.chip} ${styles.chipOn}` : styles.chip}
+                                onClick={() => toggleValue(colors, setColors, color)}
+                            >
+                                {color}
+                            </button>
+                        ))}
+                        {colors
+                            .filter((color) => !COLOR_SUGGESTIONS.includes(color))
+                            .map((color) => (
+                                <button key={color} type="button" className={`${styles.chip} ${styles.chipOn}`} onClick={() => toggleValue(colors, setColors, color)}>
+                                    {color} ✕
+                                </button>
+                            ))}
+                    </div>
+                    <div className={styles.addRow}>
+                        <input
+                            type="text"
+                            className={styles.input}
+                            value={colorInput}
+                            onChange={(e) => setColorInput(e.target.value)}
+                            placeholder="Other color, e.g Wine"
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    addTypedValue(colors, setColors, colorInput, setColorInput);
+                                }
+                            }}
+                        />
+                        <button type="button" className={styles.smallBtn} onClick={() => addTypedValue(colors, setColors, colorInput, setColorInput)}>
+                            Add
+                        </button>
+                    </div>
+                </div>
             </div>
 
-            <div className={styles.buttons}>
-                <button type="button" className={styles.cancelButton} onClick={onCancel}>
+            <div className={styles.footer}>
+                <button type="button" className={styles.cancelBtn} onClick={onCancel}>
                     Cancel
                 </button>
-
-                <button type="button" className={styles.saveButton} onClick={handleSave} disabled={loading}>
-                    {loading ? "Saving..." : editingProduct ? "Update Product" : "Add Product"}
+                <button type="button" className={styles.saveBtn} onClick={handleSave} disabled={saving}>
+                    {saving ? "Saving..." : editingProduct ? "Update product" : "Add product"}
                 </button>
             </div>
+
+            {popup ? (
+                <div className={styles.popupOverlay}>
+                    <div className={styles.popup}>
+                        <h3 className={styles.popupTitle}>{popup.title}</h3>
+                        <p className={styles.popupText}>{popup.text}</p>
+                        <button className={styles.saveBtn} onClick={() => setPopup(null)}>
+                            OK
+                        </button>
+                    </div>
+                </div>
+            ) : null}
         </div>
     );
 };

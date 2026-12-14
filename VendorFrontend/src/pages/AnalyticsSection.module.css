@@ -1,142 +1,148 @@
-*{
-    margin: 0;
-    padding: 0;
-    font-family: sans-serif;
-    box-sizing: border-box;
-}
-
 .wrapper {
-  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-  padding: 0 2px;
 }
 
-.sectionLabel {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary, #111);
+.title {
   margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
 }
 
 .periodSelect {
-  font-size: 12px;
-  padding: 6px 10px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  background: #fff;
-  color: #333;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--fs-sm);
   outline: none;
   cursor: pointer;
 }
 
 .periodSelect:focus {
-  border-color: #7c3aed;
+  border-color: var(--brand);
 }
 
-.scrollRow {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-.scrollRow::-webkit-scrollbar {
-  display: none;
+.cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
 }
 
 .card {
-  min-width: 140px;
-  flex-shrink: 0;
-  background: #fff;
-  border: 1px solid #ece9f7;
-  border-radius: 12px;
-  padding: 14px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-width: 0; 
-  overflow: hidden;
-}
-
-.cardValue {
-  font-size: 17px;
-  font-weight: 600;
-  color: #111;
-  margin: 4px 0 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+  gap: 2px;
 }
 
 .cardLabel {
-  font-size: 12px;
-  font-weight: 600;
-  color: #7c3aed;
   margin: 0;
-}
-
-
-.loadingText {
-  font-size: 12px;
-  color: #888;
-  padding: 10px 0;
-}
-
-.retryBtn {
-  margin-top: 10px;
-  padding: 10px 20px;
-  background: #6c47ff;
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--fs-xs);
   font-weight: 600;
-  cursor: pointer;
+  color: var(--muted);
 }
 
-.errorRow {
+.cardValue {
+  margin: 2px 0 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardHint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.skeleton {
+  height: 92px;
+  background: linear-gradient(90deg, var(--surface) 25%, var(--bg) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.problems {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.problemRow {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+
+.dotWarn,
+.dotMuted {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dotWarn {
+  background: var(--warning);
+}
+
+.dotMuted {
+  background: var(--muted);
+}
+
+.errorBox {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
 }
 
-
 .errorText {
-    font-size: 15px;
-    color: #ef4444;
-    text-align: center;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger);
 }
 
-
-/* tablet and up */
-@media (min-width: 768px) {
-    .container {
-        max-width: 900px;
-        margin: 0 auto;
-    }
-
-    .welcomeTitle {
-        font-size: 18px;
-    }
-
-    .cards {
-        grid-template-columns: 1fr 1fr 1fr 1fr;
-    }
+.retryBtn {
+  padding: 9px 16px;
+  background: var(--brand);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-/* laptop and up */
-@media (min-width: 1200px) {
-    .container {
-        max-width: 1100px;
-    }
+@media (min-width: 640px) {
+  .cards {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }

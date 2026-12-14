@@ -7,7 +7,6 @@ import DashboardLayout from "./sellerComponent/DashboardLayout";
 import DashboardPage from "./pages/DashboardPage";
 import SettingsPage from "./pages/SettingsPage";
 import ProductsPage from "./pages/ProductsPage";
-import CategoriesPage from "./pages/CategoriesPage";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
 import StorePage from "./pages/StorePage";
@@ -136,16 +135,6 @@ const MainRoutes = () => {
           <ErrorBoundary>
             <DashboardLayout>
               <ProductsPage />
-            </DashboardLayout>
-          </ErrorBoundary>
-        </ProtectedRoute>
-      } />
-
-      <Route path="/dashboard/categories" element={
-        <ProtectedRoute>
-          <ErrorBoundary>
-            <DashboardLayout>
-              <CategoriesPage />
             </DashboardLayout>
           </ErrorBoundary>
         </ProtectedRoute>
