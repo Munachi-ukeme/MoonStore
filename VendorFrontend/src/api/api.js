@@ -629,12 +629,12 @@ export const changeSellerPassword = async (currentPassword, newPassword) => {
   }
 };
 
-export const deleteSellerAccount = async (reason) => {
+export const deleteSellerAccount = async (reason, password) => {
   try {
     const res = await fetchWithTimeout(`${BASE_URL}/seller/account`, {
       method: "DELETE",
       headers: getAuthHeaders(),
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, password}),
     });
     const json = await res.json();
     if (!res.ok) return { error: json.message || "Failed to delete seller account." };
@@ -671,9 +671,10 @@ export const trackProductClick = async ({ sellerId, productId, sessionId }) => {
 
 
 
-export const getDashboardOverview = async (period = "7d") => {
+export const getDashboardOverview = async (period = "7d", from = "", to = "") => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/analytics/overview?period=${period}`, {
+    const query = period === "custom" ? `period=custom&from=${from}&to=${to}` : `period=${period}`;
+    const res = await fetchWithTimeout(`${BASE_URL}/analytics/overview?${query}`, {
       headers: getAuthHeaders(),
     });
     const json = await res.json().catch(() => null);

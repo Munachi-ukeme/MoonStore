@@ -28,6 +28,12 @@
   gap: 2px;
 }
 
+.cardHero {
+  grid-column: 1 / -1;
+  background: var(--brand-soft);
+  border-color: transparent;
+}
+
 .cardLabel {
   margin: 0;
   font-size: var(--fs-xs);
@@ -43,6 +49,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.cardValueHero {
+  font-size: var(--fs-xl);
+  color: var(--brand);
 }
 
 .cardHint {

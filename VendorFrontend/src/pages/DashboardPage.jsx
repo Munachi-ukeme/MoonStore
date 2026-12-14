@@ -19,6 +19,7 @@ function DashboardPage() {
 
     const [overview, setOverview] = useState(null);
     const [period, setPeriod] = useState("7d");
+    const [range, setRange] = useState({ from: "", to: "" });
     const [attempt, setAttempt] = useState(0);
     const [error, setError] = useState("");
     const [copied, setCopied] = useState(false);
@@ -37,7 +38,7 @@ function DashboardPage() {
 
         const load = async () => {
             setError("");
-            const data = await getDashboardOverview(period);
+            const data = await getDashboardOverview(period, range.from, range.to);
 
             if (cancelled) return;
 
@@ -54,7 +55,7 @@ function DashboardPage() {
         return () => {
             cancelled = true;
         };
-    }, [period, attempt]);
+    }, [period, range, attempt]);
 
     const handleCopyLink = () => {
         navigator.clipboard.writeText(`https://${storeLink}`);
@@ -66,14 +67,30 @@ function DashboardPage() {
         window.open(`https://${storeLink}`, "_blank");
     };
 
+    // "Pick dates": the seller chose their own first and last day
+    const handleRangeApply = (from, to) => {
+        setRange({ from, to });
+        setPeriod("custom");
+    };
+
     const handleGoToSettings = () => {
         setShowWelcomePopup(false);
         navigate("/dashboard/settings");
     };
 
     // numbers for the chosen period. While a new period loads, the cards show their loading state
-    const ready = overview && overview.period === period ? overview : null;
-    const periodPhrase = PERIODS.find((item) => item.value === period).phrase;
+    const sameRange = period !== "custom" || (overview && overview.from === range.from && overview.to === range.to);
+    const ready = overview && overview.period === period && sameRange ? overview : null;
+
+    const shortDate = (date) =>
+        new Date(`${date}T12:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
+
+    const periodPhrase =
+        period === "custom"
+            ? range.from === range.to
+                ? shortDate(range.from)
+                : `${shortDate(range.from)} to ${shortDate(range.to)}`
+            : PERIODS.find((item) => item.value === period).phrase;
 
     return (
         <div className={styles.container}>
@@ -116,7 +133,7 @@ function DashboardPage() {
                 <p className={styles.inactiveBar}>Your store is inactive. Please contact support to fix it.</p>
             ) : null}
 
-            <PeriodPicker period={period} onChange={setPeriod} />
+            <PeriodPicker period={period} onChange={setPeriod} onRangeApply={handleRangeApply} />
 
             {error ? (
                 <div className={styles.card}>

@@ -1,6 +1,24 @@
-import { useNavigate } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
+import {
+    IoCashOutline,
+    IoStorefrontOutline,
+    IoWarningOutline,
+    IoFlagOutline,
+    IoDocumentTextOutline,
+    IoStarOutline,
+    IoLogOutOutline,
+} from "react-icons/io5";
 import { adminLogout } from "../api/api";
 import styles from "./AdminSidebar.module.css";
+
+const LINKS = [
+    { to: "/admin/revenue", label: "Revenue", Icon: IoCashOutline },
+    { to: "/admin/sellers", label: "Sellers", Icon: IoStorefrontOutline },
+    { to: "/admin/disputes", label: "Disputes", Icon: IoWarningOutline },
+    { to: "/admin/reports", label: "Reports", Icon: IoFlagOutline },
+    { to: "/admin/exitsurveys", label: "Exit Surveys", Icon: IoDocumentTextOutline },
+    { to: "/admin/reviews", label: "Reviews", Icon: IoStarOutline },
+];
 
 const AdminSidebar = () => {
     const navigate = useNavigate();
@@ -12,20 +30,31 @@ const AdminSidebar = () => {
     };
 
     return (
-        <div className={styles.sidebar}>
-            <p className={styles.logo}>MoonStore Admin</p>
+        <aside className={styles.sidebar}>
+            <div className={styles.brand}>
+                <span className={styles.mark}>M</span>
+                <span className={styles.brandName}>MoonStore Admin</span>
+            </div>
+
             <nav className={styles.nav}>
-                <a href="/admin/revenue" className={styles.navLink}>Revenue</a>
-                <a href="/admin/sellers" className={styles.navLink}>Sellers</a>
-                <a href="/admin/disputes" className={styles.navLink}>Disputes</a>
-                <a href="/admin/reports" className={styles.navLink}>Reports</a>
-                <a href="/admin/exitsurveys" className={styles.navLink}>Exit Surveys</a>
-                <a href="/admin/reviews" className={styles.navLink}>Reviews</a>
+                {LINKS.map(({ to, label, Icon }) => (
+                    <NavLink
+                        key={to}
+                        to={to}
+                        title={label}
+                        className={({ isActive }) => (isActive ? `${styles.link} ${styles.linkActive}` : styles.link)}
+                    >
+                        <Icon className={styles.icon} />
+                        <span className={styles.label}>{label}</span>
+                    </NavLink>
+                ))}
             </nav>
-            <button className={styles.logoutBtn} onClick={handleLogout}>
-                Logout
+
+            <button className={styles.logout} onClick={handleLogout} title="Log out">
+                <IoLogOutOutline className={styles.icon} />
+                <span className={styles.label}>Log out</span>
             </button>
-        </div>
+        </aside>
     );
 };
 

@@ -3,9 +3,9 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import styles from "./SalesChart.module.css";
 
 const METRICS = [
-    { key: "visitors", label: "Visitors", money: false },
-    { key: "orders", label: "Orders", money: false },
     { key: "sales", label: "Sales", money: true },
+    { key: "orders", label: "Orders", money: false },
+    { key: "visitors", label: "Visitors", money: false },
 ];
 
 const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
@@ -26,10 +26,10 @@ const formatTick = (date, hourly, count) => {
         : parseDay(date).toLocaleDateString("en-NG", { day: "numeric", month: "short" });
 };
 
-const formatFull = (date, hourly) =>
-    hourly
-        ? `Today, ${formatHour(date)}`
-        : parseDay(date).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" });
+const formatFull = (date, hourly) => {
+    const day = parseDay(date).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" });
+    return hourly ? `${day}, ${formatHour(date)}` : day;
+};
 
 const ChartTooltip = ({ active, payload, metric, hourly }) => {
     if (!active || !payload || payload.length === 0) return null;
@@ -46,7 +46,7 @@ const ChartTooltip = ({ active, payload, metric, hourly }) => {
 };
 
 const SalesChart = ({ overview }) => {
-    const [metricKey, setMetricKey] = useState("visitors");
+    const [metricKey, setMetricKey] = useState("sales");
 
     const metric = METRICS.find((item) => item.key === metricKey);
     const series = overview ? overview.series : [];
@@ -54,32 +54,37 @@ const SalesChart = ({ overview }) => {
     const hourly = overview ? overview.hourly : false;
     const hasData = series.some((point) => point[metric.key] > 0);
 
-    const totalLabel = (item) => {
-        if (!totals) return "–";
-        return item.money ? naira(totals[item.key]) : totals[item.key];
-    };
-
     return (
         <div className={styles.card}>
-            <div className={styles.header}>
-                <p className={styles.title}>Performance</p>
-            </div>
-
             <div className={styles.tiles}>
-                {METRICS.map((item) => (
-                    <button
-                        key={item.key}
-                        className={item.key === metricKey ? `${styles.tile} ${styles.tileActive}` : styles.tile}
-                        onClick={() => setMetricKey(item.key)}
-                    >
-                        <span className={styles.tileLabel}>{item.label}</span>
-                        <span className={styles.tileValue}>{totalLabel(item)}</span>
-                    </button>
-                ))}
+                <div className={styles.tile}>
+                    <span className={styles.tileLabel}>Visitors</span>
+                    <span className={styles.tileValue}>{totals ? totals.visitors : "–"}</span>
+                </div>
 
-                <div className={`${styles.tile} ${styles.tileStatic}`}>
+                <div className={styles.tile}>
+                    <span className={styles.tileLabel}>Orders</span>
+                    <span className={styles.tileValue}>{totals ? totals.orders : "–"}</span>
+                </div>
+
+                <div className={styles.tile}>
                     <span className={styles.tileLabel}>Visitors who bought</span>
                     <span className={styles.tileValue}>{totals ? `${totals.conversion}%` : "–"}</span>
+                </div>
+            </div>
+
+            <div className={styles.header}>
+                <p className={styles.title}>Performance</p>
+                <div className={styles.segment}>
+                    {METRICS.map((item) => (
+                        <button
+                            key={item.key}
+                            className={item.key === metricKey ? `${styles.segBtn} ${styles.segActive}` : styles.segBtn}
+                            onClick={() => setMetricKey(item.key)}
+                        >
+                            {item.label}
+                        </button>
+                    ))}
                 </div>
             </div>
 
@@ -89,8 +94,8 @@ const SalesChart = ({ overview }) => {
                 ) : !hasData ? (
                     <p className={styles.empty}>
                         {metricKey === "visitors"
-                            ? "No visitors yet. Share your store link to get started."
-                            : "Nothing here yet. It will show as soon as you get your first order."}
+                            ? "No visitors in this period. Share your store link to get started."
+                            : "Nothing here in this period. It will show as soon as you get an order."}
                     </p>
                 ) : (
                     <ResponsiveContainer width="100%" height="100%">

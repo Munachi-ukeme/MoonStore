@@ -70,11 +70,11 @@ function LoginPage() {
                     Sign in to your dashboard
                 </p>
 
-                {error && (
+                {error ? (
                     <p className={styles.error} role="alert">
                         {error}
                     </p>
-                )}
+                ) : null}
 
                 <form onSubmit={handleSubmit} className={styles.form}>
                     <div className={styles.field}>

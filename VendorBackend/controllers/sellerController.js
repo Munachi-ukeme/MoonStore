@@ -6,10 +6,12 @@ const Analytics = require("../models/Analytics");
 const bcrypt = require("bcryptjs");
 const Conversation = require("../models/Conversation");
 const Message = require("../models/Message");
+const OrderReview = require("../models/OrderReview");
 const { createPayoutAccount, resolveBankAccount } = require("../utils/escrowpay");
+const { cloudinary } = require("../middleware/upload");
 
 // fields the browser must never receive
-const SAFE_SELECT = "-password -resetPasswordToken -resetPasswordExpires";
+const SAFE_SELECT = "-password -resetPasswordToken -resetPasswordExpires -escrowPayMerchantRef -payoutAccountId -buyerEmails";
 
 // CHANGE PASSWORD
 // PUT /api/seller/change-password
@@ -51,19 +53,48 @@ const changePassword = async (req, res) => {
   }
 };
 
-// DELETE SELLER ACCOUNT
+// "https://res.cloudinary.com/x/image/upload/v123/moonstore/abc.jpg" -> "moonstore/abc"
+const publicIdFromUrl = (url) => {
+  if (typeof url !== "string") return null;
+  const match = url.match(/\/upload\/(?:v\d+\/)?(.+)\.[a-zA-Z0-9]+$/);
+  return match ? match[1] : null;
+};
+
+// removes photos from Cloudinary, 100 at a time. A failure here never blocks the account deletion
+const deleteCloudinaryImages = async (urls) => {
+  const ids = urls.map(publicIdFromUrl).filter(Boolean);
+
+  for (let i = 0; i < ids.length; i += 100) {
+    try {
+      await cloudinary.api.delete_resources(ids.slice(i, i + 100));
+    } catch (err) {
+      console.error("Cloudinary cleanup failed:", err.message);
+    }
+  }
+};
+
+// DELETE SELLER ACCOUNT. The seller must type their password to confirm
 const deleteSeller = async (req, res) => {
   try {
-    const { reason } = req.body;
+    const { reason, password } = req.body;
 
     if (typeof reason !== "string" || reason.trim().length < 10) {
       return res.status(400).json({ error: "Please provide a reason of at least 10 characters." });
+    }
+
+    if (typeof password !== "string" || !password) {
+      return res.status(400).json({ error: "Please enter your password to confirm." });
     }
 
     const seller = await Seller.findById(req.seller._id);
 
     if (!seller) {
       return res.status(404).json({ message: "Seller not found" });
+    }
+
+    const isMatch = await bcrypt.compare(password, seller.password);
+    if (!isMatch) {
+      return res.status(400).json({ error: "Your password is not correct." });
     }
 
     const activeEscrowCount = await Conversation.countDocuments({
@@ -85,6 +116,11 @@ const deleteSeller = async (req, res) => {
       reason: reason.trim(),
     });
 
+    // collect every photo first, delete them from Cloudinary after the database is clean
+    const products = await Product.find({ sellerId: seller._id }).select("images");
+    const imageUrls = [seller.logo, seller.bannerImage];
+    products.forEach((product) => imageUrls.push(...product.images));
+
     const conversations = await Conversation.find({ sellerId: seller._id }).select("_id");
     const conversationIds = conversations.map((c) => c._id);
 
@@ -94,7 +130,10 @@ const deleteSeller = async (req, res) => {
     await Product.deleteMany({ sellerId: seller._id });
     await Category.deleteMany({ sellerId: seller._id });
     await Analytics.deleteMany({ sellerId: seller._id });
+    await OrderReview.deleteMany({ sellerId: seller._id });
     await seller.deleteOne();
+
+    await deleteCloudinaryImages(imageUrls);
 
     res.json({ message: "Account and all data deleted successfully" });
   } catch (error) {

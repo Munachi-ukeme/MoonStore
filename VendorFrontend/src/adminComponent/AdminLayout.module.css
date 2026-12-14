@@ -1,0 +1,59 @@
+/* the same colours and sizes as the seller dashboard, so every page looks like one product */
+.layout {
+  --brand: #6c47ff;
+  --brand-dark: #5a37e6;
+  --brand-soft: #f1edff;
+  --ink: #17151f;
+  --muted: #6b6880;
+  --line: #ebe8f5;
+  --bg: #f7f6fb;
+  --surface: #ffffff;
+  --danger: #dc2626;
+  --success: #16a34a;
+  --warning: #d97706;
+
+  --fs-xs: 11px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+
+  --space-1: 8px;
+  --space-2: 12px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+
+  --radius: 12px;
+
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.content {
+  min-width: 0;
+  padding: var(--space-3) var(--space-2);
+}
+
+.inner {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+@media (min-width: 640px) {
+  .content {
+    margin-left: 72px;
+    padding: var(--space-4);
+  }
+}
+
+@media (min-width: 1024px) {
+  .content {
+    margin-left: 232px;
+    padding: var(--space-5);
+  }
+}

@@ -1,11 +1,12 @@
 import AdminSidebar from "./AdminSidebar";
+import styles from "./AdminLayout.module.css";
 
 const AdminLayout = ({ children }) => (
-    <div style={{ display: "flex" }}>
+    <div className={styles.layout}>
         <AdminSidebar />
-        <div style={{ marginLeft: "220px", padding: "20px", flex: 1 }}>
-            {children}
-        </div>
+        <main className={styles.content}>
+            <div className={styles.inner}>{children}</div>
+        </main>
     </div>
 );
 

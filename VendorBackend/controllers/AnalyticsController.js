@@ -50,7 +50,8 @@ const trackProductClick = async (req, res) => {
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const PERIODS = ["today", "7d", "30d", "month", "last_month"];
+const PERIODS = ["today", "7d", "30d", "month", "last_month", "this_year", "last_year", "custom"];
+const MAX_CUSTOM_DAYS = 366;
 
 // today's year / month / day as they are in Lagos right now
 const lagosToday = () => {
@@ -69,15 +70,45 @@ const startOfLagosDay = (daysAgo) => {
 
 const lagosDateKey = (instant) => new Date(instant.getTime() + LAGOS_OFFSET_MS).toISOString().slice(0, 10);
 
+// "2026-12-14" -> the instant that Lagos day begins, or null when it is not a real date
+const parseLagosDay = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+
+  const [year, month, day] = value.split("-").map(Number);
+  const check = new Date(Date.UTC(year, month - 1, day));
+
+  if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+
+  return lagosMidnight(year, month - 1, day);
+};
+
 // start (included) and end (not included) of each period, in Lagos time
-const getRange = (period) => {
+const getRange = (period, from, to) => {
   const { year, month } = lagosToday();
   const tomorrow = startOfLagosDay(-1);
+
+  if (period === "custom") {
+    const start = parseLagosDay(from);
+    const lastDay = parseLagosDay(to);
+
+    if (!start || !lastDay || start > lastDay) return { error: "Choose a valid start date and end date." };
+    if (start >= tomorrow) return { error: "Dates cannot be in the future." };
+
+    const end = new Date(Math.min(lastDay.getTime() + DAY_MS, tomorrow.getTime()));
+
+    if ((end.getTime() - start.getTime()) / DAY_MS > MAX_CUSTOM_DAYS) {
+      return { error: "Choose a range of up to 1 year." };
+    }
+
+    return { start, end };
+  }
 
   if (period === "today") return { start: startOfLagosDay(0), end: tomorrow };
   if (period === "30d") return { start: startOfLagosDay(29), end: tomorrow };
   if (period === "month") return { start: lagosMidnight(year, month, 1), end: tomorrow };
   if (period === "last_month") return { start: lagosMidnight(year, month - 1, 1), end: lagosMidnight(year, month, 1) };
+  if (period === "this_year") return { start: lagosMidnight(year, 0, 1), end: tomorrow };
+  if (period === "last_year") return { start: lagosMidnight(year - 1, 0, 1), end: lagosMidnight(year, 0, 1) };
   return { start: startOfLagosDay(6), end: tomorrow };
 };
 
@@ -88,8 +119,15 @@ const pad = (number) => String(number).padStart(2, "0");
 const getDashboardOverview = async (req, res) => {
   try {
     const period = PERIODS.includes(req.query.period) ? req.query.period : "7d";
-    const { start, end } = getRange(period);
-    const hourly = period === "today";
+        const range = getRange(period, req.query.from, req.query.to);
+
+    if (range.error) {
+      return res.status(400).json({ error: range.error });
+    }
+
+    const { start, end } = range;
+    // one single day (today, or a custom day) is shown hour by hour
+    const hourly = end.getTime() - start.getTime() === DAY_MS;
 
     const sellerObjectId = new mongoose.Types.ObjectId(req.seller._id);
     const bucketFormat = { format: hourly ? "%Y-%m-%dT%H" : "%Y-%m-%d", timezone: TIME_ZONE };
@@ -229,6 +267,8 @@ const getDashboardOverview = async (req, res) => {
 
     res.json({
       period,
+      from: lagosDateKey(start),
+      to: lagosDateKey(new Date(end.getTime() - 1)),
       hourly,
       series,
       totals: { visitors, orders, sales, conversion },

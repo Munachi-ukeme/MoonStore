@@ -137,6 +137,7 @@ const StoreSettings = () => {
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [reason, setReason] = useState("");
     const [reasonError, setReasonError] = useState("");
+    const [deletePassword, setDeletePassword] = useState("");
 
     const current = activeSection || "store";
     const isPending = seller?.onboardingStatus === "pending";
@@ -354,20 +355,30 @@ const StoreSettings = () => {
         showPopup("Payout setup complete", "You can now add products.", "reload");
     };
 
+    const closeDeletePopup = () => {
+        setShowDeleteWarning(false);
+        setDeletePassword("");
+        setReasonError("");
+    };
+
     const handleDeleteAccount = async () => {
         if (reason.trim().length < 10) {
             setReasonError("Please give a reason (at least 10 characters).");
             return;
         }
 
+        if (!deletePassword) {
+            setReasonError("Please enter your password to confirm.");
+            return;
+        }
+
         setReasonError("");
         setDeleteLoading(true);
-        const data = await deleteSellerAccount(reason.trim());
+        const data = await deleteSellerAccount(reason.trim(), deletePassword);
         setDeleteLoading(false);
 
         if (data?.error) {
-            setShowDeleteWarning(false);
-            showPopup("Account not deleted", data.error);
+            setReasonError(data.error);
             return;
         }
 
@@ -649,7 +660,7 @@ const StoreSettings = () => {
                 </div>
             </div>
 
-            {showDeleteWarning ? (
+                       {showDeleteWarning ? (
                 <div className={styles.overlay}>
                     <div className={styles.popup}>
                         <h3 className={styles.popupTitle}>Are you sure?</h3>
@@ -657,21 +668,39 @@ const StoreSettings = () => {
                             This will permanently delete your store, all your products, and all your categories. This action cannot be undone.
                         </p>
 
-                        <label className={styles.label} htmlFor="deleteReason">
-                            Please tell us why you are leaving (required)
-                        </label>
-                        <textarea
-                            id="deleteReason"
-                            className={styles.textarea}
-                            value={reason}
-                            onChange={(e) => setReason(e.target.value)}
-                            placeholder="Your feedback helps us improve..."
-                            rows={4}
-                        />
+                        <div className={styles.field}>
+                            <label className={styles.label} htmlFor="deleteReason">
+                                Please tell us why you are leaving (required)
+                            </label>
+                            <textarea
+                                id="deleteReason"
+                                className={styles.textarea}
+                                value={reason}
+                                onChange={(e) => setReason(e.target.value)}
+                                placeholder="Your feedback helps us improve..."
+                                rows={4}
+                            />
+                        </div>
+
+                        <div className={styles.field}>
+                            <label className={styles.label} htmlFor="deletePassword">
+                                Enter your password to confirm
+                            </label>
+                            <input
+                                id="deletePassword"
+                                className={styles.input}
+                                type="password"
+                                autoComplete="current-password"
+                                value={deletePassword}
+                                onChange={(e) => setDeletePassword(e.target.value)}
+                                placeholder="Your password"
+                            />
+                        </div>
+
                         {reasonError ? <p className={styles.fieldBad}>{reasonError}</p> : null}
 
                         <div className={styles.popupButtons}>
-                            <button className={styles.cancelButton} onClick={() => setShowDeleteWarning(false)}>
+                            <button className={styles.cancelButton} onClick={closeDeletePopup}>
                                 Cancel
                             </button>
                             <button className={styles.confirmDeleteButton} onClick={handleDeleteAccount} disabled={deleteLoading}>
@@ -680,7 +709,7 @@ const StoreSettings = () => {
                         </div>
                     </div>
                 </div>
-            ) : null}
+            ) : null} 
 
             {popup ? (
                 <div className={styles.overlay}>
