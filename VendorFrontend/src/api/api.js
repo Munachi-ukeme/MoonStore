@@ -669,32 +669,22 @@ export const trackProductClick = async ({ sellerId, productId, sessionId }) => {
   }
 };
 
-export const getAnalyticsSummary = async (period) => {
-  try {
-    const res = await fetchWithTimeout(`${BASE_URL}/analytics/summary?period=${period}`, {
-      headers: getAuthHeaders(),
-    });
-    const json = await res.json();
-    if (!res.ok) return { error: json.message || "Failed to fetch analytics" };
-    return json;
-  } catch (err) {
-    return { error: err.message || "Failed to fetch analytics" };
-  }
-};
 
-export const getDashboardOverview = async (days = 7) => {
+
+export const getDashboardOverview = async (period = "7d") => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/analytics/overview?days=${days}`, {
+    const res = await fetchWithTimeout(`${BASE_URL}/analytics/overview?period=${period}`, {
       headers: getAuthHeaders(),
     });
-    const json = await res.json();
+    const json = await res.json().catch(() => null);
+
+    if (!json) return { error: "The server did not answer properly. Please try again in a moment." };
     if (!res.ok) return { error: json.error || json.message || "Could not load the dashboard" };
     return json;
   } catch (err) {
     return { error: err.message || "Could not load the dashboard" };
   }
 };
-
 // ================= REVIEWS =================
 
 export const getOrderReviewStatus = async (conversationId, sessionId) => {

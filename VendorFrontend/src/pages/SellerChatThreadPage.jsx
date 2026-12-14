@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { IoSend } from "react-icons/io5";
+import { IoSend, IoChevronBack } from "react-icons/io5";
 import { GrAttachment } from "react-icons/gr";
 import { io } from "socket.io-client";
 import { useParams, useNavigate } from "react-router-dom";
@@ -781,14 +781,15 @@ const SellerChatThreadPage = () => {
 
     return (
         <div className={styles.page}>
-            <div className={styles.header}>
-                <button className={styles.backBtn} onClick={() => navigate("/dashboard/inbox")}>
-                    ←
+                      <div className={styles.header}>
+                <button className={styles.backBtn} onClick={() => navigate("/dashboard/inbox")} aria-label="Back to orders">
+                    <IoChevronBack />
                 </button>
-                <span className={styles.headerTitle}>Order #{orderNumber}</span>
+                <h1 className={styles.headerTitle}>Order #{orderNumber}</h1>
             </div>
 
             <div className={styles.content}>
+                <div className={styles.colMain}>
                 <div className={styles.card}>
                     <div className={styles.orderTop}>
                         <div>
@@ -813,6 +814,9 @@ const SellerChatThreadPage = () => {
 
                 {renderDisputeSection()}
 
+                </div>
+
+                <div className={styles.colSide}>
                 <div className={styles.card}>
                     <p className={styles.cardTitle}>Items to pack</p>
                     {items.map((item, index) => (
@@ -820,7 +824,7 @@ const SellerChatThreadPage = () => {
                             {item.image ? (
                                 <img src={item.image} alt={item.name} className={styles.itemImg} />
                             ) : (
-                                <span className={styles.itemImgEmpty}>🛍️</span>
+                                <span className={styles.itemImgEmpty} />
                             )}
                             <div className={styles.itemInfo}>
                                 <p className={styles.itemName}>{item.name}</p>
@@ -868,8 +872,9 @@ const SellerChatThreadPage = () => {
                     </div>
                     <div className={`${styles.summaryRow} ${styles.summaryTotal}`}>
                         <span>Buyer paid</span>
-                        <span>{formatMoney(orderTotal)}</span>
+                    <span>{formatMoney(orderTotal)}</span>
                     </div>
+                </div>
                 </div>
             </div>
 

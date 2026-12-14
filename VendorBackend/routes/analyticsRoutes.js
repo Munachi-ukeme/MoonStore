@@ -5,7 +5,6 @@ const { protect } = require("../middleware/authmiddleware");
 const {
   trackStoreVisit,
   trackProductClick,
-  getAnalyticsSummary,
   getDashboardOverview,
 } = require("../controllers/AnalyticsController");
 
@@ -18,7 +17,6 @@ const trackLimiter = rateLimit({
 
 router.post("/store-visit", trackLimiter, trackStoreVisit);
 router.post("/product-click", trackLimiter, trackProductClick);
-router.get("/summary", protect, getAnalyticsSummary);
 router.get("/overview", protect, getDashboardOverview);
 
 module.exports = router;

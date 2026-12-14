@@ -23,31 +23,6 @@
   color: var(--ink);
 }
 
-.segment {
-  display: flex;
-  padding: 3px;
-  background: var(--bg);
-  border-radius: 10px;
-}
-
-.segBtn {
-  padding: 6px 12px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.segActive {
-  background: var(--surface);
-  color: var(--brand);
-  box-shadow: 0 1px 2px rgba(23, 21, 31, 0.08);
-}
-
 .tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -75,6 +50,7 @@
 
 .tileStatic {
   cursor: default;
+  background: var(--bg);
 }
 
 .tileLabel {

@@ -49,10 +49,5 @@ export const NAV_ITEMS = [
     },
 ];
 
-export const getPageTitle = (path) => {
-    const item = NAV_ITEMS.find((entry) => entry.isActive(path));
-    return item ? item.label : "Home";
-};
-
 export const FEEDBACK_LINK = (businessName) =>
     `https://wa.me/2349126664419?text=${encodeURIComponent(`Feedback from ${businessName || "a seller"}: `)}`;

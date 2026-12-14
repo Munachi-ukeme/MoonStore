@@ -48,201 +48,68 @@ const trackProductClick = async (req, res) => {
   }
 };
 
-const getAnalyticsSummary = async (req, res) => {
-  try {
-    const sellerId = req.seller._id;
-    const { period } = req.query;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const PERIODS = ["today", "7d", "30d", "month", "last_month"];
 
-    const now = new Date();
-    let startDate;
-    let endDate = new Date();
-
-    if (period === "today") {
-      startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-    } else if (period === "week") {
-      const day = now.getDay();
-      startDate = new Date(now);
-      startDate.setDate(now.getDate() - day);
-      startDate.setHours(0, 0, 0, 0);
-    } else if (period === "month") {
-      startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-    } else if (period === "last_month") {
-      startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      endDate = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
-    } else if (period === "year") {
-      startDate = new Date(now.getFullYear(), 0, 1);
-    } else if (period === "last_year") {
-      startDate = new Date(now.getFullYear() - 1, 0, 1);
-      endDate = new Date(now.getFullYear() - 1, 11, 31, 23, 59, 59);
-    } else {
-      startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-    }
-
-    const dateFilter = { $gte: startDate, $lte: endDate };
-    const sellerObjectId = new mongoose.Types.ObjectId(sellerId);
-
-    const storeVisits = await Analytics.countDocuments({
-      sellerId,
-      type: "store_visit",
-      createdAt: dateFilter,
-    });
-
-    const orders = await Conversation.countDocuments({
-      sellerId,
-      createdAt: dateFilter,
-    });
-
-    const productsSold = await Conversation.countDocuments({
-      sellerId,
-      status: "paid",
-      paidAt: dateFilter,
-    });
-
-    // Total Sales — gross value of everything paid for in this period,
-    // regardless of what stage it's at now (held, shipped, released, disputed)
-    const totalSalesAggregate = await Conversation.aggregate([
-      {
-        $match: {
-          sellerId: sellerObjectId,
-          status: "paid",
-          paidAt: dateFilter,
-        },
-      },
-      { $group: { _id: null, total: { $sum: "$amount" } } },
-    ]);
-    const totalSales = totalSalesAggregate[0]?.total || 0;
-
-    // Held in Escrow — money paid in this period that is STILL locked up,
-    // not yet released to the seller and not refunded/disputed away
-    const heldAggregate = await Conversation.aggregate([
-      {
-        $match: {
-          sellerId: sellerObjectId,
-          escrowStatus: "held",
-          paidAt: dateFilter,
-        },
-      },
-      { $group: { _id: null, total: { $sum: "$amount" } } },
-    ]);
-    const heldInEscrow = heldAggregate[0]?.total || 0;
-
-    // Released to You — real take-home, only orders actually released in
-    // this period (filtered by releasedAt, not paidAt — this answers
-    // "how much actually hit my account during this period")
-    const releasedAggregate = await Transaction.aggregate([
-      {
-        $match: {
-          sellerId: sellerObjectId,
-          type: "order",
-        },
-      },
-      {
-        $lookup: {
-          from: "conversations",
-          localField: "conversationId",
-          foreignField: "_id",
-          as: "conversation",
-        },
-      },
-      { $unwind: "$conversation" },
-      {
-        $match: {
-          "conversation.escrowStatus": "released",
-          "conversation.releasedAt": dateFilter,
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalAmount: { $sum: "$amount" },
-          totalFee: { $sum: "$platformFee" },
-        },
-      },
-    ]);
-    const releasedToYou = releasedAggregate[0]
-      ? releasedAggregate[0].totalAmount - releasedAggregate[0].totalFee
-      : 0;
-
-    // Disputed — count + value of orders currently under dispute
-    const disputedAggregate = await Conversation.aggregate([
-      {
-        $match: {
-          sellerId: sellerObjectId,
-          escrowStatus: "disputed",
-          paidAt: dateFilter,
-        },
-      },
-      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
-    ]);
-    const disputedCount = disputedAggregate[0]?.count || 0;
-    const disputedAmount = disputedAggregate[0]?.total || 0;
-
-    // Refunded — count + value of orders refunded back to buyer
-    const refundedAggregate = await Conversation.aggregate([
-      {
-        $match: {
-          sellerId: sellerObjectId,
-          escrowStatus: "refunded",
-          paidAt: dateFilter,
-        },
-      },
-      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
-    ]);
-    const refundedCount = refundedAggregate[0]?.count || 0;
-    const refundedAmount = refundedAggregate[0]?.total || 0;
-
-    res.json({
-      storeVisits,
-      orders,
-      productsSold,
-      totalSales,
-      heldInEscrow,
-      releasedToYou,
-      disputedCount,
-      disputedAmount,
-      refundedCount,
-      refundedAmount,
-    });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch analytics" });
-  }
+// today's year / month / day as they are in Lagos right now
+const lagosToday = () => {
+  const now = new Date(Date.now() + LAGOS_OFFSET_MS);
+  return { year: now.getUTCFullYear(), month: now.getUTCMonth(), day: now.getUTCDate() };
 };
 
-// the instant the Lagos day began, "daysAgo" days back (0 = today)
+// the instant a Lagos day begins. Extra days or months roll over by themselves
+const lagosMidnight = (year, month, day) => new Date(Date.UTC(year, month, day) - LAGOS_OFFSET_MS);
+
+// the instant the Lagos day began, "daysAgo" days back (0 = today, -1 = tomorrow)
 const startOfLagosDay = (daysAgo) => {
-  const lagosNow = new Date(Date.now() + LAGOS_OFFSET_MS);
-  const midnight = Date.UTC(lagosNow.getUTCFullYear(), lagosNow.getUTCMonth(), lagosNow.getUTCDate() - daysAgo);
-  return new Date(midnight - LAGOS_OFFSET_MS);
+  const { year, month, day } = lagosToday();
+  return lagosMidnight(year, month, day - daysAgo);
 };
 
 const lagosDateKey = (instant) => new Date(instant.getTime() + LAGOS_OFFSET_MS).toISOString().slice(0, 10);
 
-// ── GET /api/analytics/overview?days=7|30|90 ──
-// one call for the dashboard chart, the "orders to ship" card and the best sellers
+// start (included) and end (not included) of each period, in Lagos time
+const getRange = (period) => {
+  const { year, month } = lagosToday();
+  const tomorrow = startOfLagosDay(-1);
+
+  if (period === "today") return { start: startOfLagosDay(0), end: tomorrow };
+  if (period === "30d") return { start: startOfLagosDay(29), end: tomorrow };
+  if (period === "month") return { start: lagosMidnight(year, month, 1), end: tomorrow };
+  if (period === "last_month") return { start: lagosMidnight(year, month - 1, 1), end: lagosMidnight(year, month, 1) };
+  return { start: startOfLagosDay(6), end: tomorrow };
+};
+
+const pad = (number) => String(number).padStart(2, "0");
+
+// ── GET /api/analytics/overview?period=today|7d|30d|month|last_month ──
+// one call feeds the whole dashboard: money cards, chart, orders to ship and best sellers
 const getDashboardOverview = async (req, res) => {
   try {
-    const requested = Number(req.query.days);
-    const days = [7, 30, 90].includes(requested) ? requested : 7;
+    const period = PERIODS.includes(req.query.period) ? req.query.period : "7d";
+    const { start, end } = getRange(period);
+    const hourly = period === "today";
 
     const sellerObjectId = new mongoose.Types.ObjectId(req.seller._id);
-    const start = startOfLagosDay(days - 1);
-    const dayFormat = { format: "%Y-%m-%d", timezone: TIME_ZONE };
+    const bucketFormat = { format: hourly ? "%Y-%m-%dT%H" : "%Y-%m-%d", timezone: TIME_ZONE };
+    const inRange = { $gte: start, $lt: end };
 
-    const [visitData, orderRows, toShip, bestSellers] = await Promise.all([
-      // unique visitors: one person opening the store ten times counts once a day
+    const [visitData, orderRows, toShip, bestSellers, moneyRows, releasedRows] = await Promise.all([
+      // unique visitors: one person opening the store ten times in the same hour or day counts once
       Analytics.aggregate([
-        { $match: { sellerId: sellerObjectId, type: "store_visit", createdAt: { $gte: start } } },
+        { $match: { sellerId: sellerObjectId, type: "store_visit", createdAt: inRange } },
         {
           $addFields: {
-            day: { $dateToString: { ...dayFormat, date: "$createdAt" } },
+            bucket: { $dateToString: { ...bucketFormat, date: "$createdAt" } },
             visitor: { $cond: [{ $eq: ["$sessionId", ""] }, { $toString: "$_id" }, "$sessionId"] },
           },
         },
         {
           $facet: {
-            daily: [
-              { $group: { _id: { day: "$day", visitor: "$visitor" } } },
-              { $group: { _id: "$_id.day", visitors: { $sum: 1 } } },
+            buckets: [
+              { $group: { _id: { bucket: "$bucket", visitor: "$visitor" } } },
+              { $group: { _id: "$_id.bucket", visitors: { $sum: 1 } } },
             ],
             total: [{ $group: { _id: "$visitor" } }, { $count: "count" }],
           },
@@ -250,17 +117,17 @@ const getDashboardOverview = async (req, res) => {
       ]),
 
       Conversation.aggregate([
-        { $match: { sellerId: sellerObjectId, status: "paid", paidAt: { $gte: start } } },
+        { $match: { sellerId: sellerObjectId, status: "paid", paidAt: inRange } },
         {
           $group: {
-            _id: { $dateToString: { ...dayFormat, date: "$paidAt" } },
+            _id: { $dateToString: { ...bucketFormat, date: "$paidAt" } },
             orders: { $sum: 1 },
             sales: { $sum: "$amount" },
           },
         },
       ]),
 
-      // paid, not shipped yet, not cancelled
+      // paid, not shipped yet, not cancelled. This is a live number, so it ignores the period
       Conversation.countDocuments({
         sellerId: sellerObjectId,
         status: "paid",
@@ -270,7 +137,7 @@ const getDashboardOverview = async (req, res) => {
       }),
 
       Conversation.aggregate([
-        { $match: { sellerId: sellerObjectId, status: "paid", paidAt: { $gte: start } } },
+        { $match: { sellerId: sellerObjectId, status: "paid", paidAt: inRange } },
         { $unwind: "$orderedProductSnapshot" },
         {
           $group: {
@@ -286,39 +153,93 @@ const getDashboardOverview = async (req, res) => {
         { $sort: { units: -1, revenue: -1 } },
         { $limit: 5 },
       ]),
+
+      // where the money of orders paid in this period is right now
+      Conversation.aggregate([
+        {
+          $match: {
+            sellerId: sellerObjectId,
+            paidAt: inRange,
+            escrowStatus: { $in: ["held", "disputed", "refunded"] },
+          },
+        },
+        { $group: { _id: "$escrowStatus", total: { $sum: "$amount" }, count: { $sum: 1 } } },
+      ]),
+
+      // take-home: orders released in this period, after MoonStore's fee
+      Transaction.aggregate([
+        { $match: { sellerId: sellerObjectId, type: "order" } },
+        {
+          $lookup: {
+            from: "conversations",
+            localField: "conversationId",
+            foreignField: "_id",
+            as: "conversation",
+          },
+        },
+        { $unwind: "$conversation" },
+        {
+          $match: {
+            "conversation.escrowStatus": "released",
+            "conversation.releasedAt": inRange,
+          },
+        },
+        { $group: { _id: null, totalAmount: { $sum: "$amount" }, totalFee: { $sum: "$platformFee" } } },
+      ]),
     ]);
 
-    const visitsByDay = {};
-    ((visitData[0] && visitData[0].daily) || []).forEach((row) => {
-      visitsByDay[row._id] = row.visitors;
+    const visitsByBucket = {};
+    ((visitData[0] && visitData[0].buckets) || []).forEach((row) => {
+      visitsByBucket[row._id] = row.visitors;
     });
 
-    const ordersByDay = {};
+    const ordersByBucket = {};
     orderRows.forEach((row) => {
-      ordersByDay[row._id] = row;
+      ordersByBucket[row._id] = row;
     });
 
-    // every day appears, even with zero activity, so the chart has no gaps
-    const series = [];
-    for (let i = days - 1; i >= 0; i--) {
-      const key = lagosDateKey(startOfLagosDay(i));
-      series.push({
-        date: key,
-        visitors: visitsByDay[key] || 0,
-        orders: ordersByDay[key] ? ordersByDay[key].orders : 0,
-        sales: ordersByDay[key] ? ordersByDay[key].sales : 0,
-      });
+    // every hour or day appears, even with no activity, so the chart has no gaps
+    const keys = [];
+    if (hourly) {
+      const dayKey = lagosDateKey(start);
+      for (let hour = 0; hour < 24; hour++) {
+        if (start.getTime() + hour * HOUR_MS > Date.now()) break;
+        keys.push(`${dayKey}T${pad(hour)}`);
+      }
+    } else {
+      for (let time = start.getTime(); time < end.getTime(); time += DAY_MS) {
+        keys.push(lagosDateKey(new Date(time)));
+      }
     }
+
+    const series = keys.map((key) => ({
+      date: key,
+      visitors: visitsByBucket[key] || 0,
+      orders: ordersByBucket[key] ? ordersByBucket[key].orders : 0,
+      sales: ordersByBucket[key] ? ordersByBucket[key].sales : 0,
+    }));
 
     const visitors = (visitData[0] && visitData[0].total[0] && visitData[0].total[0].count) || 0;
     const orders = series.reduce((sum, point) => sum + point.orders, 0);
     const sales = series.reduce((sum, point) => sum + point.sales, 0);
     const conversion = visitors > 0 ? Math.min(100, Math.round((orders / visitors) * 1000) / 10) : 0;
 
+    const moneyOf = (stage) => moneyRows.find((row) => row._id === stage) || { total: 0, count: 0 };
+    const released = releasedRows[0] ? releasedRows[0].totalAmount - releasedRows[0].totalFee : 0;
+
     res.json({
-      days,
+      period,
+      hourly,
       series,
       totals: { visitors, orders, sales, conversion },
+      money: {
+        held: moneyOf("held").total,
+        released,
+        disputedCount: moneyOf("disputed").count,
+        disputedAmount: moneyOf("disputed").total,
+        refundedCount: moneyOf("refunded").count,
+        refundedAmount: moneyOf("refunded").total,
+      },
       toShip,
       bestSellers: bestSellers.map((item) => ({
         productId: item._id,
@@ -334,4 +255,4 @@ const getDashboardOverview = async (req, res) => {
   }
 };
 
-module.exports = { trackStoreVisit, trackProductClick, getAnalyticsSummary, getDashboardOverview };
+module.exports = { trackStoreVisit, trackProductClick, getDashboardOverview };

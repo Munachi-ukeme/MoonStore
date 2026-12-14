@@ -1,33 +1,50 @@
+/* fixed, so it stays at the top of the screen on every phone */
 .topbar {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 50;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   height: 56px;
-  padding: 0 16px;
+  padding: 0 var(--space-2);
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 
-.title {
-  margin: 0;
-  font-size: var(--fs-lg);
+.storeBtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.storeBtn:active {
+  background: var(--bg);
+}
+
+.storeName {
+  min-width: 0;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.account {
-  position: relative;
-}
-
-.avatarBtn {
-  padding: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
+.chevron {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--muted);
 }
 
 .backdrop {
@@ -38,8 +55,8 @@
 
 .menu {
   position: absolute;
-  top: 40px;
-  right: 0;
+  top: 52px;
+  left: var(--space-2);
   z-index: 61;
   width: 200px;
   padding: 6px;
@@ -47,17 +64,6 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   box-shadow: 0 8px 24px rgba(23, 21, 31, 0.1);
-}
-
-.menuName {
-  margin: 0;
-  padding: 8px 10px;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .menuItem {
@@ -93,22 +99,9 @@
   font-size: 18px;
 }
 
-/* tablet and desktop: the page title only, a little roomier */
+/* tablet and desktop: the sidebar does this job */
 @media (min-width: 640px) {
   .topbar {
-    height: 64px;
-    padding: 0 24px;
-    background: transparent;
-    border-bottom: none;
-  }
-
-  .account {
     display: none;
-  }
-}
-
-@media (min-width: 1024px) {
-  .topbar {
-    padding: 0 32px;
   }
 }

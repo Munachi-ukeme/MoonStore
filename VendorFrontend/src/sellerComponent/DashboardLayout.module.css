@@ -38,9 +38,8 @@
 }
 
 .content {
-  padding: var(--space-3);
-  /* room for the bottom tab bar on phones */
-  padding-bottom: 88px;
+  /* phones: room for the fixed top bar and the bottom tab bar */
+  padding: calc(56px + var(--space-3)) var(--space-3) 88px;
 }
 
 /* the order chat page uses the whole screen on phones */
@@ -55,11 +54,7 @@
 
   .content,
   .fullScreen .content {
-    padding: 0 var(--space-4) var(--space-4);
-  }
-
-  .fullScreen .content {
-    padding-top: var(--space-4);
+    padding: var(--space-4);
   }
 }
 
@@ -71,11 +66,7 @@
   .content,
   .fullScreen .content {
     max-width: 1160px;
-    padding: 0 var(--space-5) var(--space-5);
-  }
-
-  .fullScreen .content {
-    padding-top: var(--space-5);
+    padding: var(--space-5);
   }
 }
 

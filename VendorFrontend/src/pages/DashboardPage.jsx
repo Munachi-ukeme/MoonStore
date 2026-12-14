@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, useLocation } from "react-router-dom";
 import { getDashboardOverview } from "../api/api";
 import AnalyticsSection from "./AnalyticsSection";
 import SalesChart from "./SalesChart";
+import PeriodPicker, { PERIODS } from "./PeriodPicker";
 import styles from "./DashboardPage.module.css";
 
 const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
@@ -17,7 +18,8 @@ function DashboardPage() {
     const isInactive = !seller?.isActive;
 
     const [overview, setOverview] = useState(null);
-    const [days, setDays] = useState(7);
+    const [period, setPeriod] = useState("7d");
+    const [attempt, setAttempt] = useState(0);
     const [error, setError] = useState("");
     const [copied, setCopied] = useState(false);
     const [showWelcomePopup, setShowWelcomePopup] = useState(false);
@@ -29,21 +31,30 @@ function DashboardPage() {
         }
     }, [location.state]);
 
-    const loadOverview = useCallback(async () => {
-        setError("");
-        const data = await getDashboardOverview(days);
-
-        if (data.error) {
-            setError(data.error);
-            return;
-        }
-
-        setOverview(data);
-    }, [days]);
-
+    // loads again whenever the period changes. A slow old answer can never replace a newer one
     useEffect(() => {
-        loadOverview();
-    }, [loadOverview]);
+        let cancelled = false;
+
+        const load = async () => {
+            setError("");
+            const data = await getDashboardOverview(period);
+
+            if (cancelled) return;
+
+            if (data.error) {
+                setError(data.error);
+                return;
+            }
+
+            setOverview(data);
+        };
+
+        load();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [period, attempt]);
 
     const handleCopyLink = () => {
         navigator.clipboard.writeText(`https://${storeLink}`);
@@ -60,7 +71,9 @@ function DashboardPage() {
         navigate("/dashboard/settings");
     };
 
-    const toShip = overview ? overview.toShip : 0;
+    // numbers for the chosen period. While a new period loads, the cards show their loading state
+    const ready = overview && overview.period === period ? overview : null;
+    const periodPhrase = PERIODS.find((item) => item.value === period).phrase;
 
     return (
         <div className={styles.container}>
@@ -103,19 +116,23 @@ function DashboardPage() {
                 <p className={styles.inactiveBar}>Your store is inactive. Please contact support to fix it.</p>
             ) : null}
 
+            <PeriodPicker period={period} onChange={setPeriod} />
+
+            {error ? (
+                <div className={styles.card}>
+                    <p className={styles.errorText}>{error}</p>
+                    <button className={styles.retryBtn} onClick={() => setAttempt((n) => n + 1)}>
+                        Try again
+                    </button>
+                </div>
+            ) : null}
+
             <div className={styles.grid}>
                 <div className={styles.areaShip}>
-                    {error ? (
-                        <div className={styles.card}>
-                            <p className={styles.errorText}>{error}</p>
-                            <button className={styles.retryBtn} onClick={loadOverview}>
-                                Try again
-                            </button>
-                        </div>
-                    ) : toShip > 0 ? (
+                    {overview && overview.toShip > 0 ? (
                         <div className={`${styles.card} ${styles.shipCard}`}>
-                            <p className={styles.shipNumber}>{toShip}</p>
-                            <p className={styles.shipTitle}>{toShip === 1 ? "order to ship" : "orders to ship"}</p>
+                            <p className={styles.shipNumber}>{overview.toShip}</p>
+                            <p className={styles.shipTitle}>{overview.toShip === 1 ? "order to ship" : "orders to ship"}</p>
                             <p className={styles.cardText}>
                                 These are paid. Buyers are refunded automatically if an order is not shipped in time.
                             </p>
@@ -125,25 +142,29 @@ function DashboardPage() {
                         </div>
                     ) : (
                         <div className={styles.card}>
-                            <p className={styles.cardTitle}>All caught up</p>
-                            <p className={styles.cardText}>No paid orders are waiting to ship.</p>
+                            <p className={styles.cardTitle}>{overview ? "All caught up" : "Orders to ship"}</p>
+                            <p className={styles.cardText}>
+                                {overview ? "No paid orders are waiting to ship." : "Checking your orders..."}
+                            </p>
                         </div>
                     )}
                 </div>
 
-                <div className={styles.areaMoney}>{seller ? <AnalyticsSection /> : null}</div>
+                <div className={styles.areaMoney}>
+                    <AnalyticsSection overview={ready} />
+                </div>
 
                 <div className={styles.areaChart}>
-                    <SalesChart overview={overview} days={days} onDaysChange={setDays} />
+                    <SalesChart overview={ready} />
                 </div>
 
                 <div className={styles.areaBest}>
                     <div className={styles.card}>
-                        <p className={styles.cardTitle}>Best sellers · last {days} days</p>
+                        <p className={styles.cardTitle}>Best-selling products · {periodPhrase}</p>
 
-                        {overview && overview.bestSellers.length > 0 ? (
+                        {ready && ready.bestSellers.length > 0 ? (
                             <div className={styles.bestList}>
-                                {overview.bestSellers.map((item, index) => (
+                                {ready.bestSellers.map((item, index) => (
                                     <div key={item.productId || index} className={styles.bestRow}>
                                         <span className={styles.rank}>{index + 1}</span>
                                         {item.image ? (
@@ -160,7 +181,7 @@ function DashboardPage() {
                                 ))}
                             </div>
                         ) : (
-                            <p className={styles.cardText}>Your best sellers will show here after your first sales.</p>
+                            <p className={styles.cardText}>{ready ? "No sales in this period yet." : "Loading..."}</p>
                         )}
                     </div>
                 </div>
@@ -174,7 +195,7 @@ function DashboardPage() {
                                 {copied ? "Copied" : "Copy"}
                             </button>
                         </div>
-                        <p className={styles.cardText}>Put this link in your Instagram, Facebook and WhatsApp bio so buyers can order directly.</p>
+                        <p className={styles.cardText}>Put this link in your Instagram and WhatsApp bio so buyers can order directly.</p>
                     </div>
                 </div>
             </div>

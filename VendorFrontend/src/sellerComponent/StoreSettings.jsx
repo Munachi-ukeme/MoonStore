@@ -1,684 +1,700 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { updateStoreSettings, deleteSellerAccount, updateDeliveryOptions, retryPayoutSetup, getBanks, verifyAccount, changeBankAccount } from "../api/api";
+import {
+    IoStorefrontOutline,
+    IoBicycleOutline,
+    IoLockClosedOutline,
+    IoPhonePortraitOutline,
+    IoMegaphoneOutline,
+    IoChatbubbleEllipsesOutline,
+    IoTrashOutline,
+    IoCardOutline,
+    IoWalletOutline,
+    IoChevronForward,
+    IoChevronBack,
+} from "react-icons/io5";
+import {
+    updateStoreSettings,
+    deleteSellerAccount,
+    updateDeliveryOptions,
+    retryPayoutSetup,
+    getBanks,
+    verifyAccount,
+    changeBankAccount,
+} from "../api/api";
 import ChangePassword from "../sellerComponent/ChangePassword";
-import styles from "./StoreSettings.module.css";
 import InstallAppButton from "../sellerComponent/InstallAppButton";
+import styles from "./StoreSettings.module.css";
 
-const StoreSettings = () => {
-  const { seller, logout, updateSeller } = useAuth();
-  const navigate = useNavigate();
-  const timerRef = useRef(null);
+const SECTION_TITLES = {
+    store: "Store settings",
+    delivery: "Delivery options",
+    bank: "Change bank account",
+    password: "Change password",
+    installApp: "Install app",
+    delete: "Delete account",
+};
 
-  const [activeSection, setActiveSection] = useState(null);
+const MenuRow = ({ Icon, title, sub, onClick, active, danger, disabled }) => (
+    <button
+        className={active ? `${styles.menuRow} ${styles.menuRowActive}` : styles.menuRow}
+        onClick={onClick}
+        disabled={disabled}
+    >
+        <span className={danger ? `${styles.menuIcon} ${styles.menuIconDanger}` : styles.menuIcon}>
+            <Icon />
+        </span>
+        <span className={styles.menuText}>
+            <span className={danger ? `${styles.menuTitle} ${styles.dangerText}` : styles.menuTitle}>{title}</span>
+            <span className={styles.menuSub}>{sub}</span>
+        </span>
+        <IoChevronForward className={styles.chevron} />
+    </button>
+);
 
-  // Store settings fields
-  const [businessName, setBusinessName] = useState("");
-  const [tagline, setTagline] = useState("");
-  const [whatsappNumber, setWhatsappNumber] = useState("");
-  const [address, setAddress] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [logo, setLogo] = useState(null);
-  const [banner, setBanner] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(null);
-  const [payoutMessage, setPayoutMessage] = useState("");
-    // Change bank account
-  const [banks, setBanks] = useState([]);
-  const [bankLoading, setBankLoading] = useState(false);
-  const [bankCode, setBankCode] = useState("");
-  const [bankName, setBankName] = useState("");
-  const [accountNumber, setAccountNumber] = useState("");
-  const [resolvedName, setResolvedName] = useState("");
-  const [resolving, setResolving] = useState(false);
-  const [bankSaving, setBankSaving] = useState(false);
-    // Delivery options
-  const [deliveryZones, setDeliveryZones] = useState([]);
-  const [deliveryLoading, setDeliveryLoading] = useState(false);
-
-  // Delete account
-  const [showDeleteWarning, setShowDeleteWarning] = useState(false);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [reason, setReason] = useState("");
-  const [reasonError, setReasonError] = useState("");
-
-  useEffect(() => {
-    if (!seller) return;
-    setBusinessName(seller.businessName || "");
-    setTagline(seller.tagline || "");
-    setWhatsappNumber(seller.whatsappNumber || "");
-    setAddress(seller.address || "");
-    setPhoneNumber(seller.phoneNumber || "");
-    setDeliveryZones(
-      (seller.deliveryOptions || []).map((zone) => ({
-        label: zone.label,
-        price: String(zone.price),
-        estimatedDays: String(zone.estimatedDays),
-      }))
-    );
-  }, [seller]);
-
-  // Cleanup timers on unmount
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+// shows the photo the store has now, or the new one the seller just picked
+const ImagePicker = ({ label, current, file, onPick, wide }) => {
+    const [preview, setPreview] = useState("");
 
     useEffect(() => {
-    if (activeSection !== "bank" || banks.length > 0) return;
+        if (!file) {
+            setPreview("");
+            return;
+        }
 
-    const loadBanks = async () => {
-      setBankLoading(true);
-      const result = await getBanks();
-      if (!result.error && result.banks) {
-        setBanks(
-          result.banks.filter(
-            (bank, index, self) => self.findIndex((b) => b.code === bank.code) === index
-          )
+        const url = URL.createObjectURL(file);
+        setPreview(url);
+
+        return () => URL.revokeObjectURL(url);
+    }, [file]);
+
+    const shown = preview || current || "";
+
+    return (
+        <div className={styles.field}>
+            <p className={styles.label}>{label}</p>
+            <div className={wide ? `${styles.picker} ${styles.pickerWide}` : styles.picker}>
+                {shown ? (
+                    <img src={shown} alt={label} className={wide ? `${styles.pickImg} ${styles.pickImgWide}` : styles.pickImg} />
+                ) : (
+                    <span className={wide ? `${styles.pickImg} ${styles.pickImgWide} ${styles.pickEmpty}` : `${styles.pickImg} ${styles.pickEmpty}`}>
+                        No image
+                    </span>
+                )}
+                <label className={styles.pickBtn}>
+                    <input
+                        type="file"
+                        accept="image/*"
+                        className={styles.fileInput}
+                        onChange={(e) => onPick(e.target.files[0] || null)}
+                    />
+                    {shown ? "Change" : "Choose a photo"}
+                </label>
+            </div>
+        </div>
+    );
+};
+
+const StoreSettings = () => {
+    const { seller, logout, updateSeller } = useAuth();
+    const navigate = useNavigate();
+
+    // null means no section is open: the menu shows on phones, and Store settings shows on desktop
+    const [activeSection, setActiveSection] = useState(null);
+
+    // one popup for every message. "after" says what happens when the seller taps OK
+    const [popup, setPopup] = useState(null);
+
+    // store settings
+    const [businessName, setBusinessName] = useState("");
+    const [tagline, setTagline] = useState("");
+    const [whatsappNumber, setWhatsappNumber] = useState("");
+    const [address, setAddress] = useState("");
+    const [phoneNumber, setPhoneNumber] = useState("");
+    const [logo, setLogo] = useState(null);
+    const [banner, setBanner] = useState(null);
+    const [loading, setLoading] = useState(false);
+
+    // payout and bank
+    const [payoutBusy, setPayoutBusy] = useState(false);
+    const [banks, setBanks] = useState([]);
+    const [bankLoading, setBankLoading] = useState(false);
+    const [bankCode, setBankCode] = useState("");
+    const [bankName, setBankName] = useState("");
+    const [accountNumber, setAccountNumber] = useState("");
+    const [resolvedName, setResolvedName] = useState("");
+    const [accountError, setAccountError] = useState("");
+    const [resolving, setResolving] = useState(false);
+    const [bankSaving, setBankSaving] = useState(false);
+
+    // delivery
+    const [deliveryZones, setDeliveryZones] = useState([]);
+    const [deliveryLoading, setDeliveryLoading] = useState(false);
+
+    // delete account
+    const [showDeleteWarning, setShowDeleteWarning] = useState(false);
+    const [deleteLoading, setDeleteLoading] = useState(false);
+    const [reason, setReason] = useState("");
+    const [reasonError, setReasonError] = useState("");
+
+    const current = activeSection || "store";
+    const isPending = seller?.onboardingStatus === "pending";
+
+    useEffect(() => {
+        if (!seller) return;
+        setBusinessName(seller.businessName || "");
+        setTagline(seller.tagline || "");
+        setWhatsappNumber(seller.whatsappNumber || "");
+        setAddress(seller.address || "");
+        setPhoneNumber(seller.phoneNumber || "");
+        setDeliveryZones(
+            (seller.deliveryOptions || []).map((zone) => ({
+                label: zone.label,
+                price: String(zone.price),
+                estimatedDays: String(zone.estimatedDays),
+            }))
         );
-      }
-      setBankLoading(false);
+    }, [seller]);
+
+    // the bank list loads only when the bank section opens
+    useEffect(() => {
+        if (current !== "bank" || banks.length > 0) return;
+
+        const loadBanks = async () => {
+            setBankLoading(true);
+            const result = await getBanks();
+            if (!result.error && result.banks) {
+                setBanks(
+                    result.banks.filter((bank, index, self) => self.findIndex((b) => b.code === bank.code) === index)
+                );
+            }
+            setBankLoading(false);
+        };
+
+        loadBanks();
+    }, [current, banks.length]);
+
+    // look up the account name once the number and bank are both filled in
+    useEffect(() => {
+        if (accountNumber.length !== 10 || !bankCode) {
+            setResolvedName("");
+            setAccountError("");
+            return;
+        }
+
+        let cancelled = false;
+
+        const resolve = async () => {
+            setResolving(true);
+            setResolvedName("");
+            setAccountError("");
+            const result = await verifyAccount(accountNumber, bankCode);
+
+            if (cancelled) return;
+
+            if (result.error) {
+                setAccountError("Account not found. Check the number and the bank.");
+            } else {
+                setResolvedName(result.accountName);
+            }
+            setResolving(false);
+        };
+
+        resolve();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [accountNumber, bankCode]);
+
+    const showPopup = (title, text, after) => {
+        setPopup({ title, text, after: after || "" });
     };
 
-    loadBanks();
-  }, [activeSection]);
+    const goBack = () => {
+        setActiveSection(null);
+    };
 
-  useEffect(() => {
-    if (accountNumber.length === 10 && bankCode) {
-      const resolve = async () => {
-        setResolving(true);
-        setResolvedName("");
-        const result = await verifyAccount(accountNumber, bankCode);
-        if (result.error) {
-          setError("Account not found. Check the number and selected bank.");
-        } else {
-          setError(null);
-          setResolvedName(result.accountName);
+    const closePopup = () => {
+        const after = popup ? popup.after : "";
+        setPopup(null);
+
+        if (after === "back") goBack();
+        if (after === "reload") window.location.reload();
+    };
+
+    const handleSave = async () => {
+        if (!businessName.trim()) {
+            showPopup("One more step", "Please enter your business name.");
+            return;
         }
-        setResolving(false);
-      };
-      resolve();
-    } else {
-      setResolvedName("");
-    }
-  }, [accountNumber, bankCode]);
 
-  const clearMessages = () => {
-    setError(null);
-    setSuccess(null);
-  };
+        setLoading(true);
 
-  const goBack = () => {
-    setActiveSection(null);
-    clearMessages();
-  };
+        const formData = new FormData();
+        formData.append("businessName", businessName);
+        formData.append("tagline", tagline);
+        formData.append("whatsappNumber", whatsappNumber);
+        formData.append("address", address);
+        formData.append("phoneNumber", phoneNumber);
 
-  const handleSave = async () => {
-    clearMessages();
-    setLoading(true);
+        if (logo) formData.append("logo", logo);
+        if (banner) formData.append("bannerImage", banner);
 
-    const formData = new FormData();
-    formData.append("businessName", businessName);
-    formData.append("tagline", tagline);
-    formData.append("whatsappNumber", whatsappNumber);
-    formData.append("address", address);
-    formData.append("phoneNumber", phoneNumber);
+        const data = await updateStoreSettings(formData);
+        setLoading(false);
 
-    if (logo) formData.append("logo", logo);
-    if (banner) formData.append("bannerImage", banner);
+        if (data?.error) {
+            showPopup("Settings not saved", data.error);
+            return;
+        }
 
-    const data = await updateStoreSettings(formData);
-    setLoading(false);
+        updateSeller(data.seller);
+        setLogo(null);
+        setBanner(null);
+        showPopup("Saved", "Your store settings are updated.", "back");
+    };
 
-    if (data?.error) {
-      setError(data.error);
-      return;
-    }
-
-    updateSeller(data.seller);
-    setSuccess("Store settings updated successfully.");
-    timerRef.current = setTimeout(() => {
-      setSuccess(null);
-      goBack();
-    }, 1500);
-  };
-
- 
     const handleZoneChange = (index, field, value) => {
-    setDeliveryZones((prev) =>
-      prev.map((zone, i) => (i === index ? { ...zone, [field]: value } : zone))
-    );
-  };
+        setDeliveryZones((prev) => prev.map((zone, i) => (i === index ? { ...zone, [field]: value } : zone)));
+    };
 
-  const handleAddZone = () => {
-    if (deliveryZones.length >= 10) return;
-    setDeliveryZones((prev) => [...prev, { label: "", price: "", estimatedDays: "" }]);
-  };
+    const handleAddZone = () => {
+        if (deliveryZones.length >= 10) {
+            showPopup("That is the limit", "You can add up to 10 delivery options.");
+            return;
+        }
+        setDeliveryZones((prev) => [...prev, { label: "", price: "", estimatedDays: "" }]);
+    };
 
-  const handleRemoveZone = (index) => {
-    setDeliveryZones((prev) => prev.filter((_, i) => i !== index));
-  };
+    const handleRemoveZone = (index) => {
+        setDeliveryZones((prev) => prev.filter((_, i) => i !== index));
+    };
 
- const handleRetryPayout = async () => {
-  setPayoutMessage("Finishing your payout setup...");
-  const data = await retryPayoutSetup();
+    const handleRetryPayout = async () => {
+        setPayoutBusy(true);
+        const data = await retryPayoutSetup();
+        setPayoutBusy(false);
 
-  if (data?.error) {
-    setPayoutMessage(data.error);
-    return;
-  }
+        if (data?.error) {
+            showPopup("Payout setup not finished", data.error);
+            return;
+        }
 
-  setPayoutMessage("Payout setup complete. You can now add products.");
-  setTimeout(() => window.location.reload(), 1200);
-};
+        showPopup("Payout setup complete", "You can now add products.", "reload");
+    };
 
-const handleSaveDelivery = async () => {
-  clearMessages();
+    const handleSaveDelivery = async () => {
+        if (deliveryZones.length === 0) {
+            showPopup("One more step", "Add at least one delivery option before saving.");
+            return;
+        }
 
-  if (deliveryZones.length === 0) {
-    setError("Add at least one delivery option before saving.");
-    timerRef.current = setTimeout(() => setError(null), 2500);
-    return;
-  }
+        const hasBlank = deliveryZones.some(
+            (zone) => !zone.label.trim() || zone.price === "" || zone.estimatedDays === ""
+        );
 
-  const hasBlank = deliveryZones.some(
-    (zone) => !zone.label.trim() || zone.price === "" || zone.estimatedDays === ""
-  );
+        if (hasBlank) {
+            showPopup("One more step", "Fill in every field, or remove the empty delivery option.");
+            return;
+        }
 
-  if (hasBlank) {
-    setError("Fill in every field, or remove the empty delivery option.");
-    timerRef.current = setTimeout(() => setError(null), 3000);
-    return;
-  }
+        setDeliveryLoading(true);
+        const data = await updateDeliveryOptions(
+            deliveryZones.map((zone) => ({
+                label: zone.label.trim(),
+                price: Number(zone.price),
+                estimatedDays: Number(zone.estimatedDays),
+            }))
+        );
+        setDeliveryLoading(false);
 
-  setDeliveryLoading(true);
-  const data = await updateDeliveryOptions(
-    deliveryZones.map((zone) => ({
-      label: zone.label.trim(),
-      price: Number(zone.price),
-      estimatedDays: Number(zone.estimatedDays),
-    }))
-  );
-  setDeliveryLoading(false);
+        if (data?.error) {
+            showPopup("Delivery options not saved", data.error);
+            return;
+        }
 
-  if (data?.error) {
-    setError(data.error);
-    timerRef.current = setTimeout(() => setError(null), 3000);
-    return;
-  }
+        updateSeller(data.seller);
+        showPopup("Saved", "Your delivery options are updated.", "back");
+    };
 
-  updateSeller(data.seller);
-  setSuccess("Delivery options saved.");
-  timerRef.current = setTimeout(() => {
-    setSuccess(null);
-    goBack();
-  }, 1500);
-};
+    const handleBankSelect = (e) => {
+        const selected = banks.find((b) => b.code === e.target.value);
+        setBankCode(selected ? selected.code : "");
+        setBankName(selected ? selected.name : "");
+    };
 
-  const handleBankSelect = (e) => {
-    const selected = banks.find((b) => b.code === e.target.value);
-    setBankCode(selected ? selected.code : "");
-    setBankName(selected ? selected.name : "");
-  };
+    const handleSaveBank = async () => {
+        if (!bankCode) {
+            showPopup("One more step", "Please select your bank.");
+            return;
+        }
 
-  const handleSaveBank = async () => {
-    clearMessages();
+        if (accountNumber.length !== 10) {
+            showPopup("One more step", "Enter a valid 10-digit account number.");
+            return;
+        }
 
-    if (!bankCode) {
-      setError("Please select a bank.");
-      return;
-    }
+        if (!resolvedName) {
+            showPopup("Account not checked", "We could not get the account name. Check the number and the bank.");
+            return;
+        }
 
-    if (accountNumber.length !== 10) {
-      setError("Enter a valid 10-digit account number.");
-      return;
-    }
+        setBankSaving(true);
+        const data = await changeBankAccount(accountNumber, bankCode, bankName);
+        setBankSaving(false);
 
-    if (!resolvedName) {
-      setError("Account name could not be resolved. Check your details.");
-      return;
-    }
+        if (data?.error) {
+            showPopup("Bank account not saved", data.error);
+            return;
+        }
 
-    setBankSaving(true);
-    const data = await changeBankAccount(accountNumber, bankCode, bankName);
-    setBankSaving(false);
+        updateSeller(data.seller);
+        showPopup("Payout setup complete", "You can now add products.", "reload");
+    };
 
-    if (data?.error) {
-      setError(data.error);
-      return;
-    }
+    const handleDeleteAccount = async () => {
+        if (reason.trim().length < 10) {
+            setReasonError("Please give a reason (at least 10 characters).");
+            return;
+        }
 
-    updateSeller(data.seller);
-    setSuccess("Payout setup complete. You can now add products.");
-    timerRef.current = setTimeout(() => window.location.reload(), 1500);
-  };
+        setReasonError("");
+        setDeleteLoading(true);
+        const data = await deleteSellerAccount(reason.trim());
+        setDeleteLoading(false);
 
-  const handleDeleteAccount = async () => {
-    if (reason.trim().length < 10) {
-      setReasonError("Please provide a reason (at least 10 characters).");
-      return;
-    }
-    setReasonError("");
-    setDeleteLoading(true);
-    const data = await deleteSellerAccount(reason.trim());
-    setDeleteLoading(false);
+        if (data?.error) {
+            setShowDeleteWarning(false);
+            showPopup("Account not deleted", data.error);
+            return;
+        }
 
-    if (data?.error) {
-      setError(data.error);
-      return;
-    }
+        logout();
+        navigate("/login");
+    };
 
-    logout();
-    navigate("/login");
-  };
+    const handleHelpButton = () => {
+        const message = `Hi, I need help with my MoonStore store. Business: ${seller?.businessName}`;
+        window.open(`https://wa.me/2349126664419?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+    };
 
-  const handleHelpButton = () => {
-    const message = `Hi, I need help with my MoonStore store. Business: ${seller?.businessName}`;
-    window.open(`https://wa.me/2349126664419?text=${encodeURIComponent(message)}`, "_blank");
-  };
+    const handleWhatsappChannelButton = () => {
+        window.open("https://whatsapp.com/channel/0029Vb9UqZxIHphB9e1PQa0g", "_blank", "noopener,noreferrer");
+    };
 
-  const handleWhatsappChannelButton = () => {
-    window.open("https://whatsapp.com/channel/0029Vb9UqZxIHphB9e1PQa0g", "_blank", "noopener,noreferrer");
-  };
-
-  // Main Menu View
-  if (!activeSection) {
-    return (
-      <div className={styles.container}>
-        <div className={styles.menu}>
-                    {payoutMessage ? <p className={styles.hint}>{payoutMessage}</p> : null}
-
-          {seller?.onboardingStatus === "pending" ? (
-            <div className={styles.menuItem} onClick={handleRetryPayout}>
-              <div className={styles.menuLeft}>
-                <span className={styles.menuIcon}>🏦</span>
-                <div>
-                  <p className={styles.menuTitle}>Finish payout setup</p>
-                  <p className={styles.menuSub}>Your store can't take orders until this is done</p>
-                </div>
-              </div>
-              <span className={styles.chevron}>›</span>
-            </div>
-          ) : null}
-
-            {seller?.onboardingStatus === "pending" ? (
-            <div className={styles.menuItem} onClick={() => setActiveSection("bank")}>
-              <div className={styles.menuLeft}>
-                <span className={styles.menuIcon}>💳</span>
-                <div>
-                  <p className={styles.menuTitle}>Change bank account</p>
-                  <p className={styles.menuSub}>Use a different account for payouts</p>
-                </div>
-              </div>
-              <span className={styles.chevron}>›</span>
-            </div>
-          ) : null}
-          
-          <div className={styles.menuItem} onClick={() => setActiveSection("store")}>
-            <div className={styles.menuLeft}>
-              <span className={styles.menuIcon}>🏪</span>
-              <div>
-                <p className={styles.menuTitle}>Store Settings</p>
-                <p className={styles.menuSub}>Name, logo, banner, address</p>
-              </div>
-            </div>
-            <span className={styles.chevron}>›</span>
-          </div>
-
-          <div className={styles.menuItem} onClick={() => setActiveSection("delivery")}>
-            <div className={styles.menuLeft}>
-              <span className={styles.menuIcon}>🚚</span>
-              <div>
-                <p className={styles.menuTitle}>Delivery Options</p>
-                <p className={styles.menuSub}>Where you deliver, prices and days</p>
-              </div>
-            </div>
-            <span className={styles.chevron}>›</span>
-          </div>
-
-          <div className={styles.menuItem} onClick={() => setActiveSection("password")}>
-            <div className={styles.menuLeft}>
-              <span className={styles.menuIcon}>🔒</span>
-              <div>
-                <p className={styles.menuTitle}>Change Password</p>
-                <p className={styles.menuSub}>Update your login password</p>
-              </div>
-            </div>
-            <span className={styles.chevron}>›</span>
-          </div>
-
-
-                    <div className={styles.menuItem} onClick={() => setActiveSection("installApp")}>
-            <div className={styles.menuLeft}>
-              <span className={styles.menuIcon}>📱</span>
-              <div>
-                <p className={styles.menuTitle}>Install App</p>
-                <p className={styles.menuSub}>Add MoonStore to your home screen</p>
-              </div>
-            </div>
-            <span className={styles.chevron}>›</span>
-          </div>
-
-          <div className={styles.menuItem} onClick={handleWhatsappChannelButton}>
-            <div className={styles.menuLeft}>
-              <span className={styles.menuIcon}>📢</span>
-              <div>
-                <p className={styles.menuTitle}>Join our Channel</p>
-                <p className={styles.menuSub}>MoonStore updates, selling tips & motivation on WhatsApp</p>
-              </div>
-            </div>
-            <span className={styles.chevron}>›</span>
-          </div>
-
-          <div className={styles.menuItem} onClick={handleHelpButton}>
-            <div className={styles.menuLeft}>
-              <span className={styles.menuIcon}>💬</span>
-              <div>
-                <p className={styles.menuTitle}>Need Help?</p>
-                <p className={styles.menuSub}>Chat with us on WhatsApp</p>
-              </div>
-            </div>
-            <span className={styles.chevron}>›</span>
-          </div>
-
-          <div className={`${styles.menuItem} ${styles.danger}`} onClick={() => setActiveSection("delete")}>
-            <div className={styles.menuLeft}>
-              <span className={styles.menuIcon}>🗑️</span>
-              <div>
-                <p className={`${styles.menuTitle} ${styles.dangerText}`}>Delete Account</p>
-                <p className={styles.menuSub}>Permanently remove your store</p>
-              </div>
-            </div>
-            <span className={styles.chevron}>›</span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Store Settings Section
-  if (activeSection === "store") {
-    return (
-      <div className={styles.container}>
-        <div className={styles.sectionHeader}>
-          <button className={styles.backBtn} onClick={goBack}>←</button>
-          <h2 className={styles.sectionTitle}>Store Settings</h2>
-        </div>
-
-        {success && <p className={styles.success}>{success}</p>}
-        {error && <p className={styles.error}>{error}</p>}
-
+    // ── the section shown on the right (or full screen on phones) ──
+    const renderStore = () => (
         <div className={styles.form}>
-          <div className={styles.field}>
-            <label className={styles.label}>Business Name</label>
-            <input className={styles.input} type="text" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="Enter your business name" />
-          </div>
+            <ImagePicker label="Logo" current={seller?.logo} file={logo} onPick={setLogo} />
+            <ImagePicker label="Banner image" current={seller?.bannerImage} file={banner} onPick={setBanner} wide />
 
-          <div className={styles.field}>
-            <label className={styles.label}>Tagline</label>
-            <input className={styles.input} type="text" value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="e.g Your best fashion store" />
-          </div>
+            <div className={styles.field}>
+                <label className={styles.label}>Business name</label>
+                <input className={styles.input} type="text" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="Enter your business name" />
+            </div>
 
-          <div className={styles.field}>
-            <label className={styles.label}>WhatsApp Number</label>
-            <input className={styles.input} type="text" value={whatsappNumber} onChange={(e) => setWhatsappNumber(e.target.value)} placeholder="e.g 2348054867583" />
-          </div>
+            <div className={styles.field}>
+                <label className={styles.label}>Tagline</label>
+                <input className={styles.input} type="text" value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="e.g Your best fashion store" />
+            </div>
 
-          <div className={styles.field}>
-            <label className={styles.label}>Physical Address</label>
-            <input className={styles.input} type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="e.g 12 Broad Street, Ikeja Lagos" />
-          </div>
+            <div className={styles.twoCols}>
+                <div className={styles.field}>
+                    <label className={styles.label}>WhatsApp number</label>
+                    <input className={styles.input} type="tel" value={whatsappNumber} onChange={(e) => setWhatsappNumber(e.target.value)} placeholder="e.g 2348054867583" />
+                </div>
 
-          <div className={styles.field}>
-            <label className={styles.label}>Phone Number</label>
-            <input className={styles.input} type="text" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="e.g +2349034596843" />
-          </div>
+                <div className={styles.field}>
+                    <label className={styles.label}>Phone number</label>
+                    <input className={styles.input} type="tel" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="e.g +2349034596843" />
+                </div>
+            </div>
 
-          <div className={styles.field}>
-            <label className={styles.label}>Logo</label>
-            <input className={styles.input} type="file" accept="image/*" onChange={(e) => setLogo(e.target.files[0])} />
-          </div>
+            <div className={styles.field}>
+                <label className={styles.label}>Physical address</label>
+                <input className={styles.input} type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="e.g 12 Broad Street, Ikeja Lagos" />
+            </div>
 
-          <div className={styles.field}>
-            <label className={styles.label}>Banner Image</label>
-            <input className={styles.input} type="file" accept="image/*" onChange={(e) => setBanner(e.target.files[0])} />
-          </div>
-
-          <button className={styles.saveBtn} onClick={handleSave} disabled={loading}>
-            {loading ? "Saving..." : "Save Settings"}
-          </button>
+            <button className={styles.saveBtn} onClick={handleSave} disabled={loading}>
+                {loading ? "Saving..." : "Save settings"}
+            </button>
         </div>
-      </div>
     );
-  }
 
-    // Delivery Options Section
-  if (activeSection === "delivery") {
-    return (
-      <div className={styles.container}>
-        <div className={styles.sectionHeader}>
-          <button className={styles.backBtn} onClick={goBack}>←</button>
-          <h2 className={styles.sectionTitle}>Delivery Options</h2>
-        </div>
-
-        <p className={styles.hint}>
-          Add the places you deliver to, like "Within Lagos" or "Outside Lagos". Buyers pick one on your product page and pay that delivery fee once per order. Set a price that covers your real courier cost, because it cannot be changed after the buyer has paid.
-        </p>
-
-        {success ? <p className={styles.success}>{success}</p> : null}
-        {error ? <p className={styles.error}>{error}</p> : null}
-
+    const renderDelivery = () => (
         <div className={styles.form}>
-          {deliveryZones.map((zone, index) => (
-            <div key={index} className={styles.zoneCard}>
-              <div className={styles.field}>
-                <label className={styles.label}>Place</label>
+            <p className={styles.hint}>
+                Add the places you deliver to, like "Within Lagos" or "Outside Lagos". Buyers pick one on your product page and pay that delivery fee once per order. Set a price that covers your real courier cost, because it cannot be changed after the buyer has paid.
+            </p>
+
+            {deliveryZones.map((zone, index) => (
+                <div key={index} className={styles.zoneCard}>
+                    <div className={styles.field}>
+                        <label className={styles.label}>Place</label>
+                        <input
+                            className={styles.input}
+                            type="text"
+                            value={zone.label}
+                            onChange={(e) => handleZoneChange(index, "label", e.target.value)}
+                            placeholder="e.g Within Lagos"
+                            maxLength={40}
+                        />
+                    </div>
+
+                    <div className={styles.twoCols}>
+                        <div className={styles.field}>
+                            <label className={styles.label}>Price (₦)</label>
+                            <input
+                                className={styles.input}
+                                type="number"
+                                inputMode="numeric"
+                                min="0"
+                                value={zone.price}
+                                onChange={(e) => handleZoneChange(index, "price", e.target.value)}
+                                placeholder="e.g 2000"
+                            />
+                        </div>
+
+                        <div className={styles.field}>
+                            <label className={styles.label}>Days</label>
+                            <input
+                                className={styles.input}
+                                type="number"
+                                inputMode="numeric"
+                                min="1"
+                                max="60"
+                                value={zone.estimatedDays}
+                                onChange={(e) => handleZoneChange(index, "estimatedDays", e.target.value)}
+                                placeholder="e.g 2"
+                            />
+                        </div>
+                    </div>
+
+                    <button className={styles.removeZoneBtn} onClick={() => handleRemoveZone(index)}>
+                        Remove
+                    </button>
+                </div>
+            ))}
+
+            <button className={styles.addZoneBtn} onClick={handleAddZone}>
+                + Add delivery option
+            </button>
+
+            <button className={styles.saveBtn} onClick={handleSaveDelivery} disabled={deliveryLoading}>
+                {deliveryLoading ? "Saving..." : "Save delivery options"}
+            </button>
+        </div>
+    );
+
+    const renderBank = () => (
+        <div className={styles.form}>
+            <p className={styles.hint}>
+                Double-check this is the correct account. Your sales money will be sent here, and MoonStore cannot recover money sent to the wrong account.
+            </p>
+            <p className={styles.hint}>
+                Use a bank account in your own name, exactly as it appears on your NIN. Business accounts or someone else's account will be rejected.
+            </p>
+
+            <div className={styles.field}>
+                <label className={styles.label}>Bank</label>
+                {bankLoading ? (
+                    <p className={styles.hint}>Loading banks...</p>
+                ) : (
+                    <select className={styles.input} value={bankCode} onChange={handleBankSelect}>
+                        <option value="">Select your bank</option>
+                        {banks.map((bank) => (
+                            <option key={bank.code} value={bank.code}>
+                                {bank.name}
+                            </option>
+                        ))}
+                    </select>
+                )}
+            </div>
+
+            <div className={styles.field}>
+                <label className={styles.label}>Account number</label>
                 <input
-                  className={styles.input}
-                  type="text"
-                  value={zone.label}
-                  onChange={(e) => handleZoneChange(index, "label", e.target.value)}
-                  placeholder="e.g. Within Lagos"
-                  maxLength={40}
+                    className={styles.input}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={accountNumber}
+                    onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))}
+                    placeholder="10-digit account number"
                 />
-              </div>
-
-              <div className={styles.zoneRow}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Price (₦)</label>
-                  <input
-                    className={styles.input}
-                    type="number"
-                    min="0"
-                    value={zone.price}
-                    onChange={(e) => handleZoneChange(index, "price", e.target.value)}
-                    placeholder="e.g. 2000"
-                  />
-                </div>
-
-                <div className={styles.field}>
-                  <label className={styles.label}>Days</label>
-                  <input
-                    className={styles.input}
-                    type="number"
-                    min="1"
-                    max="60"
-                    value={zone.estimatedDays}
-                    onChange={(e) => handleZoneChange(index, "estimatedDays", e.target.value)}
-                    placeholder="e.g. 2"
-                  />
-                </div>
-              </div>
-
-              <button className={styles.removeZoneBtn} onClick={() => handleRemoveZone(index)}>
-                Remove
-              </button>
+                {resolving ? <p className={styles.fieldNote}>Checking the account...</p> : null}
+                {resolvedName && !resolving ? <p className={styles.fieldOk}>✓ {resolvedName}</p> : null}
+                {accountError ? <p className={styles.fieldBad}>{accountError}</p> : null}
             </div>
-          ))}
 
-          <button className={styles.addZoneBtn} onClick={handleAddZone}>
-            + Add delivery option
-          </button>
-
-          <button className={styles.saveBtn} onClick={handleSaveDelivery} disabled={deliveryLoading}>
-            {deliveryLoading ? "Saving..." : "Save Delivery Options"}
-          </button>
+            <button className={styles.saveBtn} onClick={handleSaveBank} disabled={bankSaving}>
+                {bankSaving ? "Setting up..." : "Save and finish payout setup"}
+            </button>
         </div>
-      </div>
     );
-  }
 
-
-    // Change Bank Account Section
-  if (activeSection === "bank") {
-    return (
-      <div className={styles.container}>
-        <div className={styles.sectionHeader}>
-          <button className={styles.backBtn} onClick={goBack}>←</button>
-          <h2 className={styles.sectionTitle}>Change Bank Account</h2>
-        </div>
-
-        <p className={styles.hint}>
-          Double-check this is the correct account. Your sales money will be sent here, and MoonStore cannot recover money sent to the wrong account.
-          
-          Use a bank account in your own name, exactly as it appears on your NIN. Business or someone else's accounts will be rejected.
-
-        </p>
-
-        {success ? <p className={styles.success}>{success}</p> : null}
-        {error ? <p className={styles.error}>{error}</p> : null}
-
+    const renderInstall = () => (
         <div className={styles.form}>
-          <div className={styles.field}>
-            <label className={styles.label}>Select Bank</label>
-            {bankLoading ? (
-              <p className={styles.hint}>Loading banks...</p>
-            ) : (
-              <select className={styles.input} value={bankCode} onChange={handleBankSelect}>
-                <option value="">-- Select your bank --</option>
-                {banks.map((bank) => (
-                  <option key={bank.code} value={bank.code}>
-                    {bank.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <div className={styles.field}>
-            <label className={styles.label}>Account Number</label>
-            <input
-              className={styles.input}
-              type="text"
-              inputMode="numeric"
-              maxLength={10}
-              value={accountNumber}
-              onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))}
-              placeholder="10-digit account number"
-            />
-            {resolving ? <p className={styles.hint}>Verifying account...</p> : null}
-            {resolvedName && !resolving ? <p className={styles.success}>✓ {resolvedName}</p> : null}
-          </div>
-
-          <button className={styles.saveBtn} onClick={handleSaveBank} disabled={bankSaving}>
-            {bankSaving ? "Setting up..." : "Save and finish payout setup"}
-          </button>
+            <p className={styles.hint}>
+                Install MoonStore on your phone for quick access to your dashboard, products and orders, just like a regular app.
+            </p>
+            <InstallAppButton />
         </div>
-      </div>
     );
-  }
 
-  // Change Password Section
-  if (activeSection === "password") {
-    return (
-      <div className={styles.container}>
-        <div className={styles.sectionHeader}>
-          <button className={styles.backBtn} onClick={goBack}>←</button>
-          <h2 className={styles.sectionTitle}>Change Password</h2>
-        </div>
-        <ChangePassword />
-      </div>
-    );
-  }
-
-    // Install App Section
-  if (activeSection === "installApp") {
-    return (
-      <div className={styles.container}>
-        <div className={styles.sectionHeader}>
-          <button className={styles.backBtn} onClick={goBack}>←</button>
-          <h2 className={styles.sectionTitle}>Install App</h2>
-        </div>
-
-        <p className={styles.hint}>
-          Install MoonStore on your phone for quick access to your dashboard,
-          products, and chats just like a regular app.
-        </p>
-
-        <InstallAppButton />
-      </div>
-    );
-  }
-
-
-  // Delete Account Section
-  if (activeSection === "delete") {
-    return (
-      <div className={styles.container}>
-        <div className={styles.sectionHeader}>
-          <button className={styles.backBtn} onClick={goBack}>←</button>
-          <h2 className={`${styles.sectionTitle} ${styles.dangerTitle}`}>Delete Account</h2>
-        </div>
-
-        <div className={styles.warningBox}>
-          <p className={styles.warningText}>
-            Deleting your account will permanently remove your store, all products, and all categories. This cannot be undone.
-          </p>
-        </div>
-
-        {error && <p className={styles.error}>{error}</p>}
-
-        <button className={styles.deleteBtn} onClick={() => setShowDeleteWarning(true)}>
-          Delete My Account
-        </button>
-
-        {showDeleteWarning && (
-          <div className={styles.overlay}>
-            <div className={styles.popup}>
-              <h3 className={styles.popupTitle}>Are you sure?</h3>
-              <p className={styles.popupText}>
-                This will permanently delete your store, all your products, and all your categories. This action cannot be undone.
-              </p>
-              <label className={styles.reasonLabel} htmlFor="deleteReason">
-                Please tell us why you're leaving (required)
-              </label>
-
-              <textarea
-                id="deleteReason"
-                className={styles.reasonTextarea}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Your feedback helps us improve..."
-                rows={4}
-              />
-              {reasonError && <p className={styles.error}>{reasonError}</p>}
-              <div className={styles.popupButtons}>
-                <button className={styles.cancelButton} onClick={() => setShowDeleteWarning(false)}>
-                  Cancel
-                </button>
-                <button className={styles.confirmDeleteButton} onClick={handleDeleteAccount} disabled={deleteLoading}>
-                  {deleteLoading ? "Deleting..." : "Yes, Delete My Account"}
-                </button>
-              </div>
+    const renderDelete = () => (
+        <div className={styles.form}>
+            <div className={styles.warningBox}>
+                <p className={styles.warningText}>
+                    Deleting your account will permanently remove your store, all products, and all categories. This cannot be undone.
+                </p>
             </div>
-          </div>
-        )}
-      </div>
+
+            <button className={styles.deleteBtn} onClick={() => setShowDeleteWarning(true)}>
+                Delete my account
+            </button>
+        </div>
     );
-  }
+
+    const renderSection = () => {
+        if (current === "store") return renderStore();
+        if (current === "delivery") return renderDelivery();
+        if (current === "bank") return renderBank();
+        if (current === "password") return <ChangePassword />;
+        if (current === "installApp") return renderInstall();
+        if (current === "delete") return renderDelete();
+        return null;
+    };
+
+    const groups = [
+        {
+            label: "Payouts",
+            show: isPending,
+            rows: [
+                { key: "payout", Icon: IoWalletOutline, title: "Finish payout setup", sub: "Your store cannot take orders until this is done", onClick: handleRetryPayout, disabled: payoutBusy },
+                { key: "bank", Icon: IoCardOutline, title: "Change bank account", sub: "Use a different account for payouts", section: "bank" },
+            ],
+        },
+        {
+            label: "Your store",
+            show: true,
+            rows: [
+                { key: "store", Icon: IoStorefrontOutline, title: "Store settings", sub: "Name, logo, banner, address", section: "store" },
+                { key: "delivery", Icon: IoBicycleOutline, title: "Delivery options", sub: "Where you deliver, prices and days", section: "delivery" },
+            ],
+        },
+        {
+            label: "Account",
+            show: true,
+            rows: [
+                { key: "password", Icon: IoLockClosedOutline, title: "Change password", sub: "Update your login password", section: "password" },
+                { key: "installApp", Icon: IoPhonePortraitOutline, title: "Install app", sub: "Add MoonStore to your home screen", section: "installApp" },
+            ],
+        },
+        {
+            label: "Support",
+            show: true,
+            rows: [
+                { key: "channel", Icon: IoMegaphoneOutline, title: "Join our channel", sub: "Updates, selling tips and motivation on WhatsApp", onClick: handleWhatsappChannelButton },
+                { key: "help", Icon: IoChatbubbleEllipsesOutline, title: "Need help?", sub: "Chat with us on WhatsApp", onClick: handleHelpButton },
+            ],
+        },
+        {
+            label: "",
+            show: true,
+            rows: [{ key: "delete", Icon: IoTrashOutline, title: "Delete account", sub: "Permanently remove your store", section: "delete", danger: true }],
+        },
+    ];
+
+    return (
+        <div className={styles.page}>
+            <div className={activeSection ? `${styles.menuPane} ${styles.paneHidden}` : styles.menuPane}>
+                {groups
+                    .filter((group) => group.show)
+                    .map((group) => (
+                        <div key={group.label || "danger"} className={styles.group}>
+                            {group.label ? <p className={styles.groupLabel}>{group.label}</p> : null}
+                            <div className={styles.menuCard}>
+                                {group.rows.map((row) => (
+                                    <MenuRow
+                                        key={row.key}
+                                        Icon={row.Icon}
+                                        title={row.title}
+                                        sub={row.sub}
+                                        danger={row.danger}
+                                        disabled={row.disabled}
+                                        active={row.section ? row.section === current : false}
+                                        onClick={row.section ? () => setActiveSection(row.section) : row.onClick}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+            </div>
+
+            <div className={activeSection ? styles.detailPane : `${styles.detailPane} ${styles.paneHidden}`}>
+                <div className={styles.detailCard}>
+                    <div className={styles.sectionHeader}>
+                        <button className={styles.backBtn} onClick={goBack} aria-label="Back to settings">
+                            <IoChevronBack />
+                        </button>
+                        <h2 className={current === "delete" ? `${styles.sectionTitle} ${styles.dangerText}` : styles.sectionTitle}>
+                            {SECTION_TITLES[current]}
+                        </h2>
+                    </div>
+
+                    {renderSection()}
+                </div>
+            </div>
+
+            {showDeleteWarning ? (
+                <div className={styles.overlay}>
+                    <div className={styles.popup}>
+                        <h3 className={styles.popupTitle}>Are you sure?</h3>
+                        <p className={styles.popupText}>
+                            This will permanently delete your store, all your products, and all your categories. This action cannot be undone.
+                        </p>
+
+                        <label className={styles.label} htmlFor="deleteReason">
+                            Please tell us why you are leaving (required)
+                        </label>
+                        <textarea
+                            id="deleteReason"
+                            className={styles.textarea}
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            placeholder="Your feedback helps us improve..."
+                            rows={4}
+                        />
+                        {reasonError ? <p className={styles.fieldBad}>{reasonError}</p> : null}
+
+                        <div className={styles.popupButtons}>
+                            <button className={styles.cancelButton} onClick={() => setShowDeleteWarning(false)}>
+                                Cancel
+                            </button>
+                            <button className={styles.confirmDeleteButton} onClick={handleDeleteAccount} disabled={deleteLoading}>
+                                {deleteLoading ? "Deleting..." : "Yes, delete my account"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
+
+            {popup ? (
+                <div className={styles.overlay}>
+                    <div className={styles.popup}>
+                        <h3 className={styles.popupTitle}>{popup.title}</h3>
+                        <p className={styles.popupText}>{popup.text}</p>
+                        <button className={styles.okBtn} onClick={closePopup}>
+                            OK
+                        </button>
+                    </div>
+                </div>
+            ) : null}
+        </div>
+    );
 };
 
 export default StoreSettings;
