@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
-import { getStore, trackStoreVisit } from "../api/api";
+import { getStore, trackStoreVisit, getStoreReviewSummary } from "../api/api";
 import { getOrCreateSessionId, getSavedEmail, wasPopupDismissed } from "../utils/session";
 import Navbar from "../buyerComponent/Navbar";
 import HeroSection from "../buyerComponent/HeroSection";
@@ -29,6 +29,7 @@ function StorePage() {
     const [errorStatus, setErrorStatus] = useState(null);
     const [activeCategory, setActiveCategory] = useState("all");
 const [searchTerm, setSearchTerm] = useState("");
+    const [storeRating, setStoreRating] = useState({ average: 0, count: 0 });
 
     const loadStore = useCallback(async () => {
         setError(null);
@@ -87,6 +88,21 @@ const [searchTerm, setSearchTerm] = useState("");
     useEffect(() => {
         loadStore();
     }, [loadStore]);
+
+
+        useEffect(() => {
+        if (!store?._id) return;
+
+        const loadRating = async () => {
+            const data = await getStoreReviewSummary(store._id);
+            if (!data.error) {
+                setStoreRating({ average: data.averageRating, count: data.totalReviews });
+            }
+        };
+
+        loadRating();
+    }, [store?._id]);
+
 
     useEffect(() => {
         const alreadySaved = getSavedEmail();
@@ -176,6 +192,11 @@ const handleSearchChange = (value) => {
         <div className={styles.container}>
             <Navbar store={store} />
             <HeroSection store={store} />
+                        {storeRating.count > 0 ? (
+                <p className={styles.storeRating}>
+                    {`★ ${storeRating.average.toFixed(1)} · ${storeRating.count} review${storeRating.count === 1 ? "" : "s"}`}
+                </p>
+            ) : null}
 
             <SearchBar
     value={searchTerm}

@@ -1,40 +1,114 @@
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    font-family: sans-serif;
-}
-
 .topbar {
-    display: flex;
-    align-items: center;
-    background-color: #ffffff;
-    padding: 16px;
-    box-shadow: 0 1px 4px rgba(109, 40, 217, 0.06);
-    
-    /* sticky topbar */
-    position: sticky;
-    top: 0;
-    z-index: 50;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
-/* current page title */
-.pageTitle {
-    font-size: 15px;
-    font-weight: 600;
-    color: #1e1b2e;
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
+.title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--ink);
 }
 
-/* hamburger button - mobile only */
-.menuButton {
-    display: block;
-    background: none;
-    border: none;
-    font-size: 27px;
-    color: #7c3aed;
-    padding: 0;
-    cursor: pointer;
+.account {
+  position: relative;
+}
+
+.avatarBtn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+.menu {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  z-index: 61;
+  width: 200px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(23, 21, 31, 0.1);
+}
+
+.menuName {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.menuItem:hover {
+  background: var(--brand-soft);
+}
+
+.menuLogout {
+  color: var(--danger);
+}
+
+.menuLogout:hover {
+  background: #fef2f2;
+}
+
+.menuIcon {
+  font-size: 18px;
+}
+
+/* tablet and desktop: the page title only, a little roomier */
+@media (min-width: 640px) {
+  .topbar {
+    height: 64px;
+    padding: 0 24px;
+    background: transparent;
+    border-bottom: none;
+  }
+
+  .account {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .topbar {
+    padding: 0 32px;
+  }
 }

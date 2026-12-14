@@ -229,6 +229,14 @@ const MainRoutes = () => {
         </AdminProtectedRoute>
       }/>
 
+      <Route path="/admin/reviews" element={
+        <AdminProtectedRoute>
+          <AdminLayout>
+            <AdminReviewsPage />
+          </AdminLayout>
+        </AdminProtectedRoute>
+      }/>
+
       {/* Dynamic Buyer routes */}
       <Route path="/:slug/orders" element={<ErrorBoundary><BuyerOrdersPage /></ErrorBoundary>} />
       <Route path="/:slug/chat/:conversationId" element={<ErrorBoundary><BuyerChatPage /></ErrorBoundary>} />

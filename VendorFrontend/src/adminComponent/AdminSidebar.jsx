@@ -20,6 +20,7 @@ const AdminSidebar = () => {
                 <a href="/admin/disputes" className={styles.navLink}>Disputes</a>
                 <a href="/admin/reports" className={styles.navLink}>Reports</a>
                 <a href="/admin/exitsurveys" className={styles.navLink}>Exit Surveys</a>
+                <a href="/admin/reviews" className={styles.navLink}>Reviews</a>
             </nav>
             <button className={styles.logoutBtn} onClick={handleLogout}>
                 Logout

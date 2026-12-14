@@ -52,3 +52,11 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+.storeRating {
+  margin: 8px 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6c47ff;
+}

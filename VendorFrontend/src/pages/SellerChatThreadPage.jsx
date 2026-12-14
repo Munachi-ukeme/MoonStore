@@ -15,6 +15,7 @@ import {
 } from "../api/api";
 import styles from "./SellerChatThreadPage.module.css";
 import CancelOrderModal from "../sellerComponent/CancelOrderModal";
+import SellerReviewCard from "../sellerComponent/SellerReviewCard";
 
 const MAX_IMAGE_BYTES = 300 * 1024;
 
@@ -659,12 +660,15 @@ const SellerChatThreadPage = () => {
             );
         }
 
-        if (stage === "released") {
+            if (stage === "released") {
             return (
-                <div className={styles.card}>
-                    <p className={styles.cardTitle}>Payment released to you</p>
-                    <p className={styles.cardText}>The money is on its way to your bank account. It can take a little time to show.</p>
-                </div>
+                <>
+                    <div className={styles.card}>
+                        <p className={styles.cardTitle}>Payment released to you</p>
+                        <p className={styles.cardText}>The money is on its way to your bank account. It can take a little time to show.</p>
+                    </div>
+                    <SellerReviewCard conversationId={conversationId} />
+                </>
             );
         }
 

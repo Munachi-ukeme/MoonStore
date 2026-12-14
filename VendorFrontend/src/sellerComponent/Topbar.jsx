@@ -1,41 +1,60 @@
-import { useLocation } from "react-router-dom";
+import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { IoLogOutOutline, IoChatbubbleEllipsesOutline } from "react-icons/io5";
 import { useAuth } from "../context/AuthContext";
+import { getPageTitle, FEEDBACK_LINK } from "./navItems";
+import StoreAvatar from "./StoreAvatar";
 import styles from "./Topbar.module.css";
 
-const Topbar = ({ onOpen, onToggle, isWide, sidebarOpen }) => {
-    const { seller } = useAuth();
-    const location = useLocation();
+const Topbar = () => {
+    const { seller, logout } = useAuth();
+    const { pathname } = useLocation();
+    const navigate = useNavigate();
+    const [menuOpen, setMenuOpen] = useState(false);
 
-    const titleMap = {
-        "/dashboard": "Dashboard",
-        "/dashboard/products": "Products",
-        "/dashboard/categories": "Categories",
-        "/dashboard/settings": "Settings",
-        "/dashboard/privacy-policy": "Privacy Policy",
-        "/dashboard/terms-of-service": "Terms Of Service",
-        "/dashboard/inbox": "Orders",
-    };
-
-    const pageTitle = titleMap[location.pathname] || "Dashboard";
-
-    const handleMenuClick = () => {
-        if (isWide) {
-            onToggle();
-        } else {
-            onOpen();
-        }
+    const handleLogout = () => {
+        logout();
+        navigate("/login", { replace: true });
     };
 
     return (
-        <div className={styles.topbar}>
-            {(!isWide || !sidebarOpen) && (
-                <button className={styles.menuButton} onClick={handleMenuClick}>
-                    ☰
-                </button>
-            )}
+        <header className={styles.topbar}>
+            <h1 className={styles.title}>{getPageTitle(pathname)}</h1>
 
-            <h2 className={styles.pageTitle}>{pageTitle}</h2>
-        </div>
+            {/* phones only: the sidebar has these on bigger screens */}
+            <div className={styles.account}>
+                <button
+                    className={styles.avatarBtn}
+                    onClick={() => setMenuOpen((prev) => !prev)}
+                    aria-label="Account menu"
+                >
+                    <StoreAvatar seller={seller} size="small" />
+                </button>
+
+                {menuOpen ? (
+                    <>
+                        <div className={styles.backdrop} onClick={() => setMenuOpen(false)} />
+                        <div className={styles.menu}>
+                            <p className={styles.menuName}>{seller?.businessName}</p>
+                            <a
+                                href={FEEDBACK_LINK(seller?.businessName)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={styles.menuItem}
+                                onClick={() => setMenuOpen(false)}
+                            >
+                                <IoChatbubbleEllipsesOutline className={styles.menuIcon} />
+                                Share feedback
+                            </a>
+                            <button className={`${styles.menuItem} ${styles.menuLogout}`} onClick={handleLogout}>
+                                <IoLogOutOutline className={styles.menuIcon} />
+                                Log out
+                            </button>
+                        </div>
+                    </>
+                ) : null}
+            </div>
+        </header>
     );
 };
 

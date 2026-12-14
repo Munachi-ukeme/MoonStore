@@ -1,11 +1,15 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams } from "react-router-dom";
+import { io } from "socket.io-client";
 import {
     getDisputeDetailAdmin,
     sendAdminDisputeMessage,
     resolveDisputeAdmin,
     notifyDisputePartiesAdmin,
+    getAdminToken,
+    BASE_URL,
 } from "../api/api";
+import AdminReviewsPage from "./adminComponent/AdminReviewsPage";
 import styles from "./AdminDisputeDetailPage.module.css";
 
 const CATEGORY_LABELS = {
@@ -79,6 +83,29 @@ const AdminDisputeDetailPage = () => {
         window.addEventListener("focus", onFocus);
         return () => window.removeEventListener("focus", onFocus);
     }, [loadDispute]);
+
+        // live messages: the server only lets a real admin join this room
+    useEffect(() => {
+        const SOCKET_URL = BASE_URL.replace(/\/api$/, "");
+        const socket = io(SOCKET_URL, { transports: ["websocket"] });
+
+        let connectedBefore = false;
+
+        socket.on("connect", () => {
+            socket.emit("join_admin_dispute", { conversationId, adminKey: getAdminToken() });
+            if (connectedBefore) loadDispute();
+            connectedBefore = true;
+        });
+
+        socket.on("new_message", (incoming) => {
+            setMessages((prev) => (prev.some((m) => m._id === incoming._id) ? prev : [...prev, incoming]));
+            if (incoming.sender === "system") loadDispute();
+        });
+
+        return () => {
+            socket.disconnect();
+        };
+    }, [conversationId, loadDispute]);
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });

@@ -5,6 +5,7 @@ import { io } from "socket.io-client";
 import { GrAttachment } from "react-icons/gr";
 import { getConversationMessages, sendBuyerMessage, reportConversation, sendImageMessage, verifyBuyerIdentity, confirmDelivery, BASE_URL, raiseDisputeBuyer, cancelDisputeBuyer, refreshPaymentDetails, requestConfirmLink, continuePayment } from "../api/api";
 import { getOrCreateSessionId } from "../utils/session";
+import OrderReviewCard from "../buyerComponent/OrderReviewCard";
 import styles from "./BuyerChatPage.module.css";
 
 const MAX_IMAGE_BYTES = 300 * 1024;
@@ -1021,11 +1022,14 @@ const BuyerChatPage = () => {
         }
 
         if (stage === "released") {
-            return (
-                <div className={styles.card}>
-                    <p className={styles.cardTitle}>Order completed</p>
-                    <p className={styles.cardText}>The seller has been paid. Thank you for shopping on {storeName}.</p>
-                </div>
+                       return (
+                <>
+                    <div className={styles.card}>
+                        <p className={styles.cardTitle}>Order completed</p>
+                        <p className={styles.cardText}>The seller has been paid. Thank you for shopping on {storeName}.</p>
+                    </div>
+                    <OrderReviewCard conversationId={conversationId} sessionId={sessionId} />
+                </>
             );
         }
 

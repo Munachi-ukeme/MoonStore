@@ -1,12 +1,15 @@
-import { useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { IoLogOutOutline, IoChatbubbleEllipsesOutline, IoLockClosed } from "react-icons/io5";
 import { useAuth } from "../context/AuthContext";
+import { NAV_ITEMS, FEEDBACK_LINK } from "./navItems";
+import StoreAvatar from "./StoreAvatar";
 import styles from "./Sidebar.module.css";
 
-const Sidebar = ({ isOpen, onClose, onToggle, isWide }) => {
+// shown on tablet (icons only) and desktop (icons + text). On phones the bottom tab bar is used instead
+const Sidebar = ({ onLockedClick }) => {
     const { seller, logout } = useAuth();
     const navigate = useNavigate();
-    const [showLockedPopup, setShowLockedPopup] = useState(false);
+    const { pathname } = useLocation();
 
     const isLocked = !seller?.subaccountVerified;
 
@@ -15,145 +18,61 @@ const Sidebar = ({ isOpen, onClose, onToggle, isWide }) => {
         navigate("/login", { replace: true });
     };
 
-    const handleLinkClick = () => {
-        onClose();
-    };
-
-    const handleLockedLinkClick = (e) => {
-        if (isLocked) {
-            e.preventDefault();
-            setShowLockedPopup(true);
-        } else {
-            handleLinkClick();
-        }
-    };
-
     return (
-        <>
-            {/* dark overlay behind sidebar on mobile */}
-            {isOpen && !isWide && (
-                <div className={styles.overlay} onClick={onClose}></div>
-            )}
-
-            <div className={`${styles.sidebar} ${isOpen ? styles.sidebarOpen : ""}`}>
-                {isWide && isOpen && (
-                    <button className={styles.edgeToggle} onClick={onToggle}>
-                        ✕
-                    </button>
-                )}
-
-                {/* brand name at top */}
-                <div className={styles.brand}>
-                    <h1 className={styles.brandName}>MoonStore</h1>
+        <aside className={styles.sidebar}>
+            <div className={styles.brand}>
+                <StoreAvatar seller={seller} />
+                <div className={styles.brandText}>
                     <p className={styles.businessName}>{seller?.businessName}</p>
-                </div>
-
-                {/* Navigation links */}
-                <nav className={styles.nav}>
-                    <NavLink
-                        to="/dashboard"
-                        end
-                        className={({ isActive }) =>
-                            isActive ? `${styles.link} ${styles.activeLink}` : styles.link
-                        }
-                        onClick={handleLinkClick}
-                    >
-                        Dashboard
-                    </NavLink>
-
-                    <NavLink
-                        to="/dashboard/products"
-                        className={
-                            isLocked
-                                ? `${styles.link} ${styles.lockedLink}`
-                                : ({ isActive }) =>
-                                      isActive ? `${styles.link} ${styles.activeLink}` : styles.link
-                        }
-                        onClick={handleLockedLinkClick}
-                    >
-                        Products {isLocked ? "🔒" : ""}
-                    </NavLink>
-
-                    <NavLink
-                        to="/dashboard/categories"
-                        className={
-                            isLocked
-                                ? `${styles.link} ${styles.lockedLink}`
-                                : ({ isActive }) =>
-                                      isActive ? `${styles.link} ${styles.activeLink}` : styles.link
-                        }
-                        onClick={handleLockedLinkClick}
-                    >
-                        Categories {isLocked ? "🔒" : ""}
-                    </NavLink>
-
-                    <NavLink
-                        to="/dashboard/inbox"
-                        className={({ isActive }) =>
-                            isActive ? `${styles.link} ${styles.activeLink}` : styles.link
-                        }
-                        onClick={handleLinkClick}
-                    >
-                        Orders
-                    </NavLink>
-
-                    <NavLink
-                        to="/dashboard/settings"
-                        className={({ isActive }) =>
-                            isActive ? `${styles.link} ${styles.activeLink}` : styles.link
-                        }
-                        onClick={handleLinkClick}
-                    >
-                        Settings
-                    </NavLink>
-
-                    <a
-                        href={`https://wa.me/2349132227203?text=${encodeURIComponent(`Feedback from ${seller?.businessName}: `)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={styles.feedbackBtn}
-                    >
-                        Share Feedback
-                    </a>
-                </nav>
-
-                {/* logout button */}
-                <div className={styles.bottom}>
-                    <button className={styles.logoutButton} onClick={handleLogout}>
-                        Logout
-                    </button>
+                    <p className={styles.brandName}>MoonStore</p>
                 </div>
             </div>
 
-            {/* Locked feature popup */}
-            {showLockedPopup ? (
-                <div className={styles.popupOverlay}>
-                    <div className={styles.popup}>
-                        <button
-                            className={styles.popupClose}
-                            onClick={() => setShowLockedPopup(false)}
-                        >
-                            ✕
-                        </button>
-                        <p className={styles.popupTitle}>Finish your payout setup</p>
-<p className={styles.popupText}>
-    Your store can't add products until your payout account is set up.
-    Open Settings and tap "Finish payout setup". If it keeps failing,
-    contact MoonStore support.
-</p>
-                        <button
-                            className={styles.popupBtn}
-                            onClick={() => {
-                                setShowLockedPopup(false);
-                                navigate("/dashboard/settings");
+            <nav className={styles.nav}>
+                {NAV_ITEMS.map((item) => {
+                    const active = item.isActive(pathname);
+                    const locked = item.needsPayout && isLocked;
+                    const Icon = active ? item.ActiveIcon : item.Icon;
+
+                    return (
+                        <Link
+                            key={item.key}
+                            to={item.to}
+                            title={item.label}
+                            className={active ? `${styles.link} ${styles.activeLink}` : styles.link}
+                            onClick={(e) => {
+                                if (locked) {
+                                    e.preventDefault();
+                                    onLockedClick();
+                                }
                             }}
                         >
-                            Go to Settings
-                        </button>
-                    </div>
-                </div>
-            ) : null}
-        </>
+                            <Icon className={styles.icon} />
+                            <span className={styles.label}>{item.label}</span>
+                            {locked ? <IoLockClosed className={styles.lock} /> : null}
+                        </Link>
+                    );
+                })}
+            </nav>
+
+            <div className={styles.bottom}>
+                <a
+                    href={FEEDBACK_LINK(seller?.businessName)}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Share feedback"
+                    className={styles.link}
+                >
+                    <IoChatbubbleEllipsesOutline className={styles.icon} />
+                    <span className={styles.label}>Share feedback</span>
+                </a>
+
+                <button className={`${styles.link} ${styles.logout}`} onClick={handleLogout} title="Log out">
+                    <IoLogOutOutline className={styles.icon} />
+                    <span className={styles.label}>Log out</span>
+                </button>
+            </div>
+        </aside>
     );
 };
 

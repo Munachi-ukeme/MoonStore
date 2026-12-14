@@ -1,50 +1,55 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Sidebar from "./Sidebar";
-import styles from "./DashboardLayout.module.css";
-import { useState, useEffect } from "react";
+import BottomNav from "./BottomNav";
 import Topbar from "./Topbar";
+import styles from "./DashboardLayout.module.css";
 
-const WIDE_BREAKPOINT = 900;
+// hideTopbar is used by the order chat page: it gets the full screen on phones
+const DashboardLayout = ({ children, hideTopbar }) => {
+    const navigate = useNavigate();
+    const [showLockedPopup, setShowLockedPopup] = useState(false);
 
-function DashboardLayout({ children, hideTopbar }) {
-    const [isWide, setIsWide] = useState(window.innerWidth >= WIDE_BREAKPOINT);
-    const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth >= WIDE_BREAKPOINT);
-
-    useEffect(() => {
-        const handleResize = () => {
-            const nowWide = window.innerWidth >= WIDE_BREAKPOINT;
-            setIsWide(nowWide);
-        };
-        window.addEventListener("resize", handleResize);
-        return () => window.removeEventListener("resize", handleResize);
-    }, []);
-
-    const handleOpen = () => {
-        setSidebarOpen(true);
-    };
-
-    const handleClose = () => {
-        setSidebarOpen(false);
-    };
-
-    const handleToggle = () => {
-        setSidebarOpen((prev) => !prev);
-    };
+    const openLockedPopup = () => setShowLockedPopup(true);
 
     return (
-        <div className={styles.layout}>
-            <Sidebar isOpen={sidebarOpen} onClose={handleClose} onToggle={handleToggle} isWide={isWide} />
-            <div
-                className={styles.main}
-                style={{ marginLeft: isWide && sidebarOpen ? "210px" : "0" }}
-            >
-                {!hideTopbar && <Topbar onOpen={handleOpen} onToggle={handleToggle} isWide={isWide} sidebarOpen={sidebarOpen} />}
-                
-                <div className={styles.pageContent}>
-                    {children}
-                </div>
+        <div className={hideTopbar ? `${styles.layout} ${styles.fullScreen}` : styles.layout}>
+            <Sidebar onLockedClick={openLockedPopup} />
+
+            <div className={styles.main}>
+                {hideTopbar ? null : <Topbar />}
+                <main className={styles.content}>{children}</main>
             </div>
+
+            {hideTopbar ? null : <BottomNav onLockedClick={openLockedPopup} />}
+
+            {showLockedPopup ? (
+                <div className={styles.popupOverlay}>
+                    <div className={styles.popup}>
+                        <h3 className={styles.popupTitle}>Finish your payout setup</h3>
+                        <p className={styles.popupText}>
+                            You can add products once your payout account is set up. Open Settings and tap "Finish payout setup".
+                            If it keeps failing, contact MoonStore support.
+                        </p>
+                        <div className={styles.popupBtns}>
+                            <button className={styles.popupCancel} onClick={() => setShowLockedPopup(false)}>
+                                Not now
+                            </button>
+                            <button
+                                className={styles.popupBtn}
+                                onClick={() => {
+                                    setShowLockedPopup(false);
+                                    navigate("/dashboard/settings");
+                                }}
+                            >
+                                Go to Settings
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
         </div>
     );
-}
+};
 
 export default DashboardLayout;

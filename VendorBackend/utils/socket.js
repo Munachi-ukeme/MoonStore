@@ -2,6 +2,7 @@
 // server.js calls initSocket() to create io; chatController calls getIO() to use it.
 const jwt = require("jsonwebtoken");
 const Conversation = require("../models/Conversation");
+const { isValidAdminToken } = require("./adminSession");
 
 let io;
 
@@ -64,7 +65,22 @@ const initSocket = (httpServer) => {
             }
         });
 
-       
+        // the admin dispute page joins a conversation room, but only with the current admin login
+        socket.on("join_admin_dispute", async (payload) => {
+            try {
+                const { conversationId, adminKey } = payload || {};
+
+                if (!isValidAdminToken(adminKey)) return;
+                if (typeof conversationId !== "string" || !OBJECT_ID_PATTERN.test(conversationId)) return;
+
+                const exists = await Conversation.exists({ _id: conversationId });
+                if (!exists) return;
+
+                socket.join(conversationId);
+            } catch (err) {
+                console.error("join_admin_dispute error:", err.message);
+            }
+        });
     });
 
     return io;

@@ -7,6 +7,7 @@ const Category = require("../models/Category");
 const ExitSurvey = require("../models/ExitSurvey");
 
 const Transaction = require("../models/Transaction");
+const Buyer = require("../models/Buyer");
 const crypto = require("crypto");
 
 const { getFullAmountMinor, releaseFunds, refundFunds } = require("../utils/escrowActions");
@@ -14,21 +15,23 @@ const { restoreStockOnRefund } = require("../utils/restoreStockOnRefund");
 const { getIO } = require("../utils/socket");
 const { sendSms } = require("../utils/termii");
 const { applyDisputeOutcome } = require("../utils/strikes");
+const { createAdminToken, clearAdminToken, hasActiveAdminSession, isValidAdminToken } = require("../utils/adminSession");
 
 
-let activeAdminToken = null;
-let adminTokenExpires = null;
+// one safe answer for unexpected errors: the real reason goes to the log only
+const sendServerError = (res, err, where) => {
+  console.error(`${where} error:`, err.message);
+  res.status(500).json({ message: "Something went wrong. Please try again." });
+};
 
 // Reusable admin verification helper
 const verifyAdmin = (req, res) => {
-  const providedToken = req.headers["admin-key"];
-
-  if (!activeAdminToken || Date.now() > adminTokenExpires) {
+  if (!hasActiveAdminSession()) {
     res.status(401).json({ message: "Session expired, please log in again" });
     return false;
   }
 
-  if (providedToken !== activeAdminToken) {
+  if (!isValidAdminToken(req.headers["admin-key"])) {
     res.status(401).json({ message: "Unauthorized" });
     return false;
   }
@@ -63,7 +66,7 @@ const activateStore = async (req, res) => {
 
     res.json({ message: `${seller.businessName} store activated successfully` });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    sendServerError(res, error, "activateStore");
   }
 };
 
@@ -89,7 +92,7 @@ const deactivateStore = async (req, res) => {
 
     res.json({ message: `${seller.businessName} store deactivated successfully` });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    sendServerError(res, error, "deactivateStore");
   }
 };
 
@@ -129,7 +132,7 @@ const deleteSeller = async (req, res) => {
 
     res.json({ message: "Seller account and all data deleted successfully" });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    sendServerError(res, error, "deleteSeller");
   }
 };
 
@@ -159,27 +162,34 @@ const getAllSellers = async (req, res) => {
       sellers: formatted,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    sendServerError(res, error, "getAllSellers");
   }
 };
 
+
+// compares the passkey without leaking how many letters matched
+const passkeyMatches = (given) => {
+  const expected = process.env.ADMIN_SECRET;
+  if (typeof given !== "string" || !expected) return false;
+
+  const givenHash = crypto.createHash("sha256").update(given).digest();
+  const expectedHash = crypto.createHash("sha256").update(expected).digest();
+
+  return crypto.timingSafeEqual(givenHash, expectedHash);
+};
 
 const adminLogin = async (req, res) => {
   const { passkey } = req.body;
 
-  if (!passkey || passkey !== process.env.ADMIN_SECRET) {
+  if (!passkeyMatches(passkey)) {
     return res.status(401).json({ message: "Incorrect passkey" });
   }
 
-  activeAdminToken = crypto.randomBytes(32).toString("hex");
-  adminTokenExpires = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
-
-  res.json({ success: true, token: activeAdminToken });
+  res.json({ success: true, token: createAdminToken() });
 };
 
 const adminLogout = async (req, res) => {
-  activeAdminToken = null;
-  adminTokenExpires = null;
+  clearAdminToken();
   res.json({ message: "Logged out" });
 };
 
@@ -571,16 +581,22 @@ const resolveDispute = async (req, res) => {
         await conversation.save();
 
         if (firstTime) {
-            await Message.create({
+            const resolvedMessage = await Message.create({
                 conversationId: conversation._id,
                 sender: "system",
                 content: `This dispute has been resolved by MoonStore support. ${decisionText}${cleanNote ? ` Note from support: ${cleanNote}` : ""}`,
             });
+
+            try {
+                getIO().to(conversationId).emit("new_message", resolvedMessage);
+            } catch (err) {
+                console.error("Socket emit error:", err.message);
+            }
         }
 
         res.json({ message: "Dispute resolved" });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "resolveDispute");
     }
 };
 
@@ -604,20 +620,27 @@ const notifyDisputeParties = async (req, res) => {
         conversation.dispute.responseDeadline = deadline;
         await conversation.save();
 
-        await Message.create({
+        const reviewMessage = await Message.create({
             conversationId: conversation._id,
             sender: "system",
             content: `MoonStore support is reviewing this dispute. Please reply in this chat before ${deadline.toLocaleString("en-NG")} so our team has everything it needs.`,
         });
 
+        try {
+            getIO().to(conversationId).emit("new_message", reviewMessage);
+        } catch (err) {
+            console.error("Socket emit error:", err.message);
+        }
+
         const { sendDisputeNotificationEmail } = require("../utils/mailer");
         const chatLink = `${process.env.FRONTEND_URL}/${conversation.sellerId.slug}/chat/${conversation._id}`;
+        const sellerLink = `${process.env.FRONTEND_URL}/dashboard/chat/${conversation._id}`;
 
         if (conversation.buyerEmail) {
             sendDisputeNotificationEmail(conversation.buyerEmail, conversation.buyerName || "there", chatLink, deadline)
                 .catch((err) => console.error("Dispute email (buyer) error:", err.message));
         }
-        sendDisputeNotificationEmail(conversation.sellerId.email, conversation.sellerId.businessName, chatLink, deadline)
+        sendDisputeNotificationEmail(conversation.sellerId.email, conversation.sellerId.businessName, sellerLink, deadline)
             .catch((err) => console.error("Dispute email (seller) error:", err.message));
 
         const buyerPhone = conversation.buyerPhone || conversation.deliveryPhone;
@@ -638,7 +661,7 @@ const notifyDisputeParties = async (req, res) => {
 
         res.json({ message: "Both parties notified", deadline });
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        sendServerError(res, err, "notifyDisputeParties");
     }
 };
 

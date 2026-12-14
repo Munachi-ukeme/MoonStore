@@ -18,6 +18,7 @@ const getAdminHeaders = () => {
 };
 
 export const getSellerToken = () => localStorage.getItem("token") || "";
+export const getAdminToken = () => localStorage.getItem("moonstore_admin_token") || "";
 
 // Core Fetch Wrapper handling Timeouts & Global 503 Maintenance Mode
 const fetchWithTimeout = async (url, options = {}, timeout = 20000) => {
@@ -682,43 +683,113 @@ export const getAnalyticsSummary = async (period) => {
 };
 
 // ================= REVIEWS =================
-export const getReviewEligibility = async (productId, buyerEmail) => {
-  try {
-    const res = await fetchWithTimeout(
-      `${BASE_URL}/reviews/eligibility?productId=${productId}&buyerEmail=${encodeURIComponent(buyerEmail)}`
-    );
-    const json = await res.json();
-    if (!res.ok) return { error: json.message || "Failed to check review eligibility." };
-    return json;
-  } catch (err) {
-    return { error: err.message || "Failed to check review eligibility." };
-  }
-};
 
-export const submitReview = async (sellerId, productId, buyerEmail, rating, text) => {
+export const getOrderReviewStatus = async (conversationId, sessionId) => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/reviews`, {
-      method: "POST",
-      body: JSON.stringify({ sellerId, productId, buyerEmail, rating, text }),
+    const res = await fetchWithTimeout(`${BASE_URL}/reviews/order/${conversationId}`, {
+      headers: { "x-session-id": sessionId },
     });
     const json = await res.json();
-    if (!res.ok) return { error: json.message || "Failed to submit review." };
+    if (!res.ok) return { error: json.message || "Could not load the review form" };
     return json;
   } catch (err) {
-    return { error: err.message || "Failed to submit review." };
+    return { error: err.message || "Could not load the review form" };
   }
 };
 
-export const getProductReviews = async (productId) => {
+export const submitOrderReview = async (conversationId, sessionId, payload) => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/reviews/product/${productId}`);
+    const res = await fetchWithTimeout(`${BASE_URL}/reviews/order/${conversationId}`, {
+      method: "POST",
+      headers: { "x-session-id": sessionId },
+      body: JSON.stringify(payload),
+    });
     const json = await res.json();
-    if (!res.ok) return { error: json.message || "Failed to load reviews." };
+    if (!res.ok) return { error: json.message || "Could not send your review" };
     return json;
   } catch (err) {
-    return { error: err.message || "Failed to load reviews." };
+    return { error: err.message || "Could not send your review. Please try again." };
   }
 };
+
+export const getProductReviews = async (productId, page = 1) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/reviews/product/${productId}?page=${page}`);
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not load reviews" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not load reviews" };
+  }
+};
+
+export const getStoreReviewSummary = async (sellerId) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/reviews/store/${sellerId}`);
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not load the store rating" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not load the store rating" };
+  }
+};
+
+export const getSellerOrderReview = async (conversationId) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/reviews/seller/order/${conversationId}`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not load the review" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not load the review" };
+  }
+};
+
+export const replyToOrderReview = async (conversationId, text) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/reviews/seller/order/${conversationId}/reply`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ text }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not send your reply" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not send your reply. Please try again." };
+  }
+};
+
+export const getReviewsAdmin = async () => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/reviews/admin/list`, {
+      headers: getAdminHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not load reviews" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not load reviews" };
+  }
+};
+
+export const removeReviewAdmin = async (reviewId, reason) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/reviews/admin/${reviewId}/remove`, {
+      method: "POST",
+      headers: getAdminHeaders(),
+      body: JSON.stringify({ reason }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not remove the review" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not remove the review. Please try again." };
+  }
+};
+
 
 // ================= ADMIN =================
 export const adminLogin = async (passkey) => {

@@ -129,12 +129,18 @@ const notifyMoneyReleased = async (conversation) => {
         const hadDispute = !!(conversation.dispute && conversation.dispute.raisedAt);
         if (hadDispute) return;
 
-        await sendEmail(
+            await sendEmail(
             conversation.buyerEmail,
             `Thank you for shopping with ${seller.businessName}`,
             `<h2 style="color:#6d28d9;">Thank you for shopping with ${escapeHtml(seller.businessName)} 💜</h2>
              <p>Your order is complete. Your payment was held safely by our banking partner until you confirmed your delivery, and only then was it released to the seller. That is how MoonStore protects every order.</p>
-             ${buttonHtml(`${process.env.FRONTEND_URL}/my-orders`, "Open My Orders")}`
+             <p>Loved it? Rate the store and what you bought. It takes one minute and helps other buyers.</p>
+             ${buttonHtml(`${process.env.FRONTEND_URL}/my-orders`, "Rate My Order")}`
+        );
+
+        sendText(
+            conversation.deliveryPhone,
+            `MoonStore: thank you for shopping with ${shortName(seller.businessName)}! Your order is complete. Rate it in My Orders on moonstore.ng.`
         );
 
         sendText(

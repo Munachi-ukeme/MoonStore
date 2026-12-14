@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { trackProductClick, getProduct, getStore, getReviewEligibility, submitReview, getProductReviews } from "../api/api";
-import { getOrCreateSessionId, getSavedEmail, saveBuyerEmailLocally } from "../utils/session";
+import { trackProductClick, getProduct, getStore, getProductReviews } from "../api/api";
+import { getOrCreateSessionId } from "../utils/session";
 import styles from "./ProductPage.module.css";
 import Navbar from "../buyerComponent/Navbar";
 
@@ -36,14 +36,9 @@ const ProductPage = () => {
     const [reviews, setReviews] = useState([]);
     const [averageRating, setAverageRating] = useState(0);
     const [totalReviews, setTotalReviews] = useState(0);
-    const [eligible, setEligible] = useState(false);
-    const [hasNoSavedEmail, setHasNoSavedEmail] = useState(false);
-    const [buyerEmailInput, setBuyerEmailInput] = useState("");
-    const [reviewRating, setReviewRating] = useState(0);
-    const [reviewText, setReviewText] = useState("");
-    const [reviewSubmitting, setReviewSubmitting] = useState(false);
-    const [reviewSubmitted, setReviewSubmitted] = useState(false);
-    const [reviewError, setReviewError] = useState("");
+    const [reviewPage, setReviewPage] = useState(1);
+    const [hasMoreReviews, setHasMoreReviews] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
 
     const loadData = async () => {
         setError(null);
@@ -92,31 +87,28 @@ const ProductPage = () => {
         loadData();
     }, [slug, productSlug]);
 
-    const loadReviews = async () => {
+    const loadReviews = async (page) => {
         if (!product?._id) return;
 
-        const reviewData = await getProductReviews(product._id);
-        if (!reviewData.error) {
-            setReviews(reviewData.reviews);
-            setAverageRating(reviewData.averageRating);
-            setTotalReviews(reviewData.totalReviews);
-        }
+        const data = await getProductReviews(product._id, page);
+        if (data.error) return;
 
-        const savedEmail = getSavedEmail();
-        if (!savedEmail) {
-            setHasNoSavedEmail(true);
-            return;
-        }
-
-        const eligibilityData = await getReviewEligibility(product._id, savedEmail);
-        if (eligibilityData.eligible) {
-            setEligible(true);
-        }
+        setReviews((prev) => (page === 1 ? data.reviews : [...prev, ...data.reviews]));
+        setAverageRating(data.averageRating);
+        setTotalReviews(data.totalReviews);
+        setHasMoreReviews(data.hasMore);
+        setReviewPage(page);
     };
 
     useEffect(() => {
-        loadReviews();
+        loadReviews(1);
     }, [product]);
+
+    const handleMoreReviews = async () => {
+        setLoadingMore(true);
+        await loadReviews(reviewPage + 1);
+        setLoadingMore(false);
+    };
 
     useEffect(() => {
         if (!product) return;
@@ -232,71 +224,6 @@ const handleSizeSelect = (size) => setSelectedSize(size);
         } catch {
             navigate(`/${slug}`);
         }
-    };
-
-    const maskEmail = (email) => {
-        const [name, domain] = email.split("@");
-        const masked = name.length > 2
-            ? name[0] + "*".repeat(name.length - 2) + name[name.length - 1]
-            : name[0] + "*";
-        return `${masked}@${domain}`;
-    };
-
-    const handleCheckEligibilityWithEmail = async () => {
-        if (!buyerEmailInput.trim() || !buyerEmailInput.includes("@")) {
-            setReviewError("Please enter a valid email.");
-            return;
-        }
-
-        setReviewError("");
-        const email = buyerEmailInput.trim();
-
-        saveBuyerEmailLocally(email);
-
-        const eligibilityData = await getReviewEligibility(product._id, email);
-        if (eligibilityData.eligible) {
-            setEligible(true);
-            setHasNoSavedEmail(false);
-        } else {
-            setReviewError(
-                eligibilityData.reason === "not_purchased"
-                    ? "We couldn't find a purchase of this product with that email."
-                    : eligibilityData.reason === "not_delivered"
-                        ? "Your review will be available once your order is marked delivered."
-                        : eligibilityData.reason === "already_reviewed"
-                            ? "You've already reviewed this product."
-                            : "Could not verify your purchase."
-            );
-        }
-    };
-
-    const handleSubmitReview = async () => {
-        if (reviewRating < 1) {
-            setReviewError("Please select a star rating.");
-            return;
-        }
-
-        const buyerEmail = getSavedEmail() || buyerEmailInput.trim();
-        if (!buyerEmail) {
-            setReviewError("Please enter your email first.");
-            return;
-        }
-
-        setReviewSubmitting(true);
-        setReviewError("");
-
-        const data = await submitReview(store._id, product._id, buyerEmail, reviewRating, reviewText);
-
-        setReviewSubmitting(false);
-
-        if (data.error) {
-            setReviewError(data.error);
-            return;
-        }
-
-        setReviewSubmitted(true);
-        setEligible(false);
-        loadReviews();
     };
 
     if (loading) {
@@ -538,60 +465,8 @@ const handleSizeSelect = (size) => setSelectedSize(size);
                             ? `★ ${averageRating.toFixed(1)} · ${totalReviews} review${totalReviews === 1 ? "" : "s"}`
                             : "No reviews yet"}
                     </p>
+                    <p className={styles.reviewsNote}>Only buyers whose order was delivered and completed can leave a review.</p>
                 </div>
-
-                {hasNoSavedEmail && !eligible && !reviewSubmitted ? (
-                    <div className={styles.reviewEmailCheck}>
-                        <p className={styles.reviewFormLabel}>Bought this product? Enter your email to leave a review</p>
-                        <input
-                            type="email"
-                            className={styles.reviewEmailInput}
-                            placeholder="Your email"
-                            value={buyerEmailInput}
-                            onChange={(e) => setBuyerEmailInput(e.target.value)}
-                        />
-                        {reviewError ? <p className={styles.reviewError}>{reviewError}</p> : null}
-                        <button className={styles.reviewCheckBtn} onClick={handleCheckEligibilityWithEmail}>
-                            Check
-                        </button>
-                    </div>
-                ) : null}
-
-                {eligible && !reviewSubmitted ? (
-                    <div className={styles.reviewForm}>
-                        <p className={styles.reviewFormLabel}>Leave a review</p>
-                        <div className={styles.starPicker}>
-                            {[1, 2, 3, 4, 5].map((star) => (
-                                <span
-                                    key={star}
-                                    className={star <= reviewRating ? styles.starActive : styles.starInactive}
-                                    onClick={() => setReviewRating(star)}
-                                >
-                                    ★
-                                </span>
-                            ))}
-                        </div>
-                        <textarea
-                            className={styles.reviewTextarea}
-                            placeholder="Share your experience with this product (optional)"
-                            value={reviewText}
-                            onChange={(e) => setReviewText(e.target.value)}
-                            rows={3}
-                        />
-                        {reviewError ? <p className={styles.reviewError}>{reviewError}</p> : null}
-                        <button
-                            className={styles.reviewSubmitBtn}
-                            onClick={handleSubmitReview}
-                            disabled={reviewSubmitting}
-                        >
-                            {reviewSubmitting ? "Submitting..." : "Submit Review"}
-                        </button>
-                    </div>
-                ) : null}
-
-                {reviewSubmitted ? (
-                    <p className={styles.reviewThanks}>Thank you for your review!</p>
-                ) : null}
 
                 <div className={styles.reviewsList}>
                     {reviews.map((review) => (
@@ -599,13 +474,25 @@ const handleSizeSelect = (size) => setSelectedSize(size);
                             <p className={styles.reviewItemStars}>
                                 {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}
                             </p>
-                            {review.text ? <p className={styles.reviewItemText}>{review.text}</p> : null}
+                            {review.comment ? <p className={styles.reviewItemText}>{review.comment}</p> : null}
                             <p className={styles.reviewItemMeta}>
-                                {maskEmail(review.buyerEmail)} · {new Date(review.createdAt).toLocaleDateString()}
+                                {`${review.buyerFirstName || "Buyer"} · Verified purchase · ${new Date(review.createdAt).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}`}
                             </p>
+                            {review.replyText ? (
+                                <div className={styles.reviewReply}>
+                                    <p className={styles.reviewReplyLabel}>Reply from the seller</p>
+                                    <p className={styles.reviewItemText}>{review.replyText}</p>
+                                </div>
+                            ) : null}
                         </div>
                     ))}
                 </div>
+
+                {hasMoreReviews ? (
+                    <button className={styles.reviewMoreBtn} onClick={handleMoreReviews} disabled={loadingMore}>
+                        {loadingMore ? "Loading..." : "Show more reviews"}
+                    </button>
+                ) : null}
             </div>
         </div>
     );

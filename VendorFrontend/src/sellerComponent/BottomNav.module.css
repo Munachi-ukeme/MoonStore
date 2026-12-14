@@ -1,0 +1,57 @@
+.bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  display: flex;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 56px;
+  color: var(--muted);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.activeTab {
+  color: var(--brand);
+}
+
+.iconWrap {
+  position: relative;
+  display: flex;
+}
+
+.icon {
+  font-size: 22px;
+}
+
+.lock {
+  position: absolute;
+  top: -3px;
+  right: -7px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+/* tablet and desktop use the sidebar */
+@media (min-width: 640px) {
+  .bar {
+    display: none;
+  }
+}
