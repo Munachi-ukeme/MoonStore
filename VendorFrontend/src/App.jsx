@@ -36,6 +36,7 @@ import AdminReportsPage from "./adminComponent/AdminReportsPage";
 import AdminRevenuePage from "./adminComponent/AdminRevenuePage";
 import AdminExitSurveysPage from "./adminComponent/AdminExitSurveysPage";
 import AdminDisputesPage from "./adminComponent/AdminDisputesPage";
+import AdminReviewsPage from "./adminComponent/AdminReviewsPage";
 import AdminDisputeDetailPage from "./adminComponent/AdminDisputeDetailPage";
 import { MaintenanceOverlay } from "./sellerComponent/MaintenanceOverlay";
 import { checkSystemStatus } from "./api/api";

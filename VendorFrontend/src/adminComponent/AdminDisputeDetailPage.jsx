@@ -9,7 +9,6 @@ import {
     getAdminToken,
     BASE_URL,
 } from "../api/api";
-import AdminReviewsPage from "./adminComponent/AdminReviewsPage";
 import styles from "./AdminDisputeDetailPage.module.css";
 
 const CATEGORY_LABELS = {
