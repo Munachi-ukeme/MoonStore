@@ -33,6 +33,7 @@ import AdminSellersPage from "./adminComponent/AdminSellersPage";
 import AdminLayout from "./adminComponent/AdminLayout";
 import AdminReportsPage from "./adminComponent/AdminReportsPage";
 import AdminRevenuePage from "./adminComponent/AdminRevenuePage";
+import AdminInsightsPage from "./adminComponent/AdminInsightsPage";
 import AdminExitSurveysPage from "./adminComponent/AdminExitSurveysPage";
 import AdminDisputesPage from "./adminComponent/AdminDisputesPage";
 import AdminReviewsPage from "./adminComponent/AdminReviewsPage";
@@ -191,6 +192,14 @@ const MainRoutes = () => {
         <AdminProtectedRoute>
           <AdminLayout>
             <AdminRevenuePage />
+          </AdminLayout>
+        </AdminProtectedRoute>
+      }/>
+
+      <Route path="/admin/insights" element={
+        <AdminProtectedRoute>
+          <AdminLayout>
+            <AdminInsightsPage/>
           </AdminLayout>
         </AdminProtectedRoute>
       }/>

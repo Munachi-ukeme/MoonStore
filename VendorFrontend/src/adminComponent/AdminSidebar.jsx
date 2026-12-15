@@ -7,12 +7,15 @@ import {
     IoDocumentTextOutline,
     IoStarOutline,
     IoLogOutOutline,
+    IoStatsChartOutline,
 } from "react-icons/io5";
 import { adminLogout } from "../api/api";
 import styles from "./AdminSidebar.module.css";
 
 const LINKS = [
     { to: "/admin/revenue", label: "Revenue", Icon: IoCashOutline },
+    { to: "/admin/insights", label: "Insights", Icon: IoCashOutline },
+
     { to: "/admin/sellers", label: "Sellers", Icon: IoStorefrontOutline },
     { to: "/admin/disputes", label: "Disputes", Icon: IoWarningOutline },
     { to: "/admin/reports", label: "Reports", Icon: IoFlagOutline },

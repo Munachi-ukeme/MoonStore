@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { io } from "socket.io-client";
 import {
     getDisputeDetailAdmin,
@@ -9,18 +9,8 @@ import {
     getAdminToken,
     BASE_URL,
 } from "../api/api";
+import { CATEGORY_LABELS, RESOLUTION_LABELS } from "../utils/disputeLabels";
 import styles from "./AdminDisputeDetailPage.module.css";
-
-const CATEGORY_LABELS = {
-    not_received: "Buyer says: not received",
-    wrong_item: "Buyer says: wrong item",
-    damaged: "Buyer says: damaged on arrival",
-    not_as_described: "Buyer says: not as described",
-    buyer_unreachable: "Seller says: buyer could not be reached",
-    buyer_refused: "Seller says: buyer refused the parcel",
-    wrong_address: "Seller says: wrong address or phone",
-    other: "Other",
-};
 
 const ANSWER_LABELS = {
     yes: "Yes",
@@ -32,6 +22,47 @@ const formatDateTime = (value) => {
     if (!value) return "—";
     return new Date(value).toLocaleString("en-NG");
 };
+
+const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
+
+const senderLabel = (sender) => {
+    if (sender === "admin") return "Support";
+    if (sender === "buyer") return "Buyer";
+    if (sender === "seller") return "Seller";
+    return "System";
+};
+
+// only real https photo links are shown as pictures
+const renderMessageContent = (content, imageClass, linkClass) => {
+    const parts = content.split(/(\[img\].*?\[\/img\])/);
+
+    return parts
+        .filter((part) => part !== "")
+        .map((part, index) => {
+            const imgMatch = part.match(/^\[img\](.*?)\[\/img\]$/);
+
+            if (imgMatch) {
+                if (!imgMatch[1].startsWith("https://")) {
+                    return <span key={index}>[image removed]</span>;
+                }
+
+                return (
+                    <a key={index} href={imgMatch[1]} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                        <img src={imgMatch[1]} alt="evidence" className={imageClass} loading="lazy" />
+                    </a>
+                );
+            }
+
+            return <span key={index}>{part.replace(/\[\/?(verify|confirm)\]/g, "")}</span>;
+        });
+};
+
+const Field = ({ label, children }) => (
+    <div className={styles.field}>
+        <p className={styles.fieldLabel}>{label}</p>
+        <p className={styles.fieldValue}>{children}</p>
+    </div>
+);
 
 const AdminDisputeDetailPage = () => {
     const { conversationId } = useParams();
@@ -53,6 +84,7 @@ const AdminDisputeDetailPage = () => {
     const [note, setNote] = useState("");
     const [resolveError, setResolveError] = useState("");
     const [resolved, setResolved] = useState(false);
+    const [pending, setPending] = useState(null); // the decision waiting for the admin's "yes"
 
     const bottomRef = useRef(null);
 
@@ -83,7 +115,7 @@ const AdminDisputeDetailPage = () => {
         return () => window.removeEventListener("focus", onFocus);
     }, [loadDispute]);
 
-        // live messages: the server only lets a real admin join this room
+    // live messages: the server only lets a real admin join this room
     useEffect(() => {
         const SOCKET_URL = BASE_URL.replace(/\/api$/, "");
         const socket = io(SOCKET_URL, { transports: ["websocket"] });
@@ -140,7 +172,8 @@ const AdminDisputeDetailPage = () => {
         setNotifying(false);
     };
 
-    const handleResolve = async (resolution) => {
+    // checks the numbers, then opens the confirmation box. Nothing is sent yet
+    const handleResolve = (resolution) => {
         setResolveError("");
 
         let confirmText = "";
@@ -161,7 +194,7 @@ const AdminDisputeDetailPage = () => {
             }
 
             splitAmountValue = amountNumber;
-            confirmText = `give the seller ₦${amountNumber.toLocaleString("en-NG")} and refund the buyer ₦${(totalNaira - amountNumber).toLocaleString("en-NG")}`;
+            confirmText = `give the seller ${naira(amountNumber)} and refund the buyer ${naira(totalNaira - amountNumber)}`;
         } else {
             const percentNumber = Number(splitPercent);
 
@@ -174,17 +207,22 @@ const AdminDisputeDetailPage = () => {
             confirmText = `give the seller ${percentNumber}% and the buyer ${100 - percentNumber}%`;
         }
 
-        if (!window.confirm(`Are you sure you want to ${confirmText}? This cannot be undone.`)) return;
+        setPending({ resolution, confirmText, splitPercentValue, splitAmountValue });
+    };
+
+    const handleConfirmResolve = async () => {
+        if (!pending) return;
 
         setResolving(true);
         const data = await resolveDisputeAdmin(
             conversationId,
-            resolution,
-            splitPercentValue,
-            splitAmountValue,
+            pending.resolution,
+            pending.splitPercentValue,
+            pending.splitAmountValue,
             note.trim()
         );
         setResolving(false);
+        setPending(null);
 
         if (data.error) {
             setResolveError(data.error);
@@ -192,33 +230,22 @@ const AdminDisputeDetailPage = () => {
         }
 
         setResolved(true);
-    };
-
-    const senderLabel = (sender) => {
-        if (sender === "admin") return "Support";
-        if (sender === "buyer") return "Buyer";
-        if (sender === "seller") return "Seller";
-        return "System";
-    };
-
-    const renderMessageContent = (content) => {
-        const parts = content.split(/(\[img\].*?\[\/img\])/);
-
-        return parts
-            .filter((part) => part !== "")
-            .map((part, index) => {
-                const imgMatch = part.match(/^\[img\](.*?)\[\/img\]$/);
-
-                if (imgMatch) {
-                    return <img key={index} src={imgMatch[1]} alt="evidence" className={styles.evidenceImg} />;
-                }
-
-                return <span key={index}>{part.replace(/\[\/?(verify|confirm)\]/g, "")}</span>;
-            });
+        loadDispute();
     };
 
     if (loading) return <p className={styles.stateText}>Loading dispute...</p>;
-    if (error) return <p className={styles.errorText}>{error}</p>;
+
+    if (error && !conversation) {
+        return (
+            <div className={styles.errorBox}>
+                <p className={styles.errorText}>{error}</p>
+                <button className={styles.ghostBtn} onClick={loadDispute}>
+                    Try again
+                </button>
+            </div>
+        );
+    }
+
     if (!conversation) return null;
 
     const totalNaira = getTotalNaira();
@@ -227,23 +254,34 @@ const AdminDisputeDetailPage = () => {
     const hasAnswers = !!answers && (answers.riderCalled || answers.someoneElseReceived || answers.addressUsed);
     const riderPhone = conversation.shippingDetails?.riderPhone;
     const splitBuyerNaira = splitAmount ? totalNaira - Number(splitAmount) : totalNaira;
+    const resolutionLabel = RESOLUTION_LABELS[conversation.dispute?.resolution];
 
     return (
         <div className={styles.page}>
-            <div className={styles.layout}>
+            <div className={styles.topBar}>
+                <Link to="/admin/disputes" className={styles.backLink}>
+                    ← All disputes
+                </Link>
 
-                <div className={styles.chatPanel}>
-                    <h2 className={styles.panelTitle}>Dispute Chat</h2>
-                    <button className={styles.notifyBtn} onClick={loadDispute}>
-                        Refresh messages
-                    </button>
+                <span className={resolved ? styles.statusDone : styles.statusOpen}>{resolved ? "Resolved" : "Open"}</span>
+            </div>
+
+            <div className={styles.layout}>
+                <section className={styles.chatPanel}>
+                    <div className={styles.panelHead}>
+                        <h2 className={styles.panelTitle}>Dispute chat</h2>
+                        <button className={styles.ghostBtn} onClick={loadDispute}>
+                            Refresh
+                        </button>
+                    </div>
+
                     <p className={styles.disputeReason}>Reason: {conversation.dispute?.reason}</p>
 
                     <div className={styles.messages}>
                         {messages.map((msg) => (
                             <div key={msg._id} className={`${styles.bubble} ${styles[msg.sender]}`}>
                                 <p className={styles.senderLabel}>{senderLabel(msg.sender)}</p>
-                                {renderMessageContent(msg.content)}
+                                {renderMessageContent(msg.content, styles.evidenceImg, styles.evidenceLink)}
                             </div>
                         ))}
                         <div ref={bottomRef} />
@@ -259,72 +297,64 @@ const AdminDisputeDetailPage = () => {
                                 rows={2}
                             />
                             <button className={styles.sendBtn} onClick={handleSend} disabled={sending}>
-                                Send
+                                {sending ? "Sending..." : "Send"}
                             </button>
                         </div>
                     ) : (
-                        <p className={styles.resolvedText}>✅ This dispute has been resolved.</p>
+                        <p className={styles.resolvedText}>
+                            This dispute has been resolved.{resolutionLabel ? ` ${resolutionLabel}.` : ""}
+                        </p>
                     )}
-                    {sendError ? <p className={styles.errorText}>{sendError}</p> : null}
-                </div>
+                    {sendError ? <p className={styles.errorLine}>{sendError}</p> : null}
+                </section>
 
-                <div className={styles.detailsPanel}>
-                    <h2 className={styles.panelTitle}>The Dispute</h2>
-                    <p className={styles.detailValue}>
+                <section className={styles.detailsPanel}>
+                    <h2 className={styles.panelTitle}>The dispute</h2>
+                    <p className={styles.fieldValue}>
                         Raised by the {conversation.dispute?.raisedBy || "—"} on {formatDateTime(conversation.dispute?.raisedAt)}
                     </p>
-                    <p className={styles.detailValue}>
-                        {CATEGORY_LABELS[conversation.dispute?.category] || "No type chosen"}
-                    </p>
+                    <p className={styles.tag}>{CATEGORY_LABELS[conversation.dispute?.category] || "No type chosen"}</p>
 
                     {hasAnswers ? (
                         <div className={styles.answerBox}>
-                            <p className={styles.detailLabel}>Buyer's answers</p>
+                            <p className={styles.fieldLabel}>Buyer's answers</p>
                             <p className={styles.answerRow}>Did the delivery person call? {ANSWER_LABELS[answers.riderCalled] || "—"}</p>
                             <p className={styles.answerRow}>Did anyone else receive a parcel? {ANSWER_LABELS[answers.someoneElseReceived] || "—"}</p>
                             <p className={styles.answerRow}>Address expected: {answers.addressUsed || "—"}</p>
                         </div>
                     ) : null}
 
-                    <h2 className={styles.panelTitle}>Order Snapshot</h2>
-                    <p className={styles.detailLabel}>Seller</p>
-                    <p className={styles.detailValue}>{conversation.sellerId?.businessName}</p>
+                    <h2 className={styles.panelTitleSpaced}>Order snapshot</h2>
 
-                    <p className={styles.detailLabel}>Buyer</p>
-                    <p className={styles.detailValue}>{conversation.buyerName} · {conversation.buyerEmail}</p>
-
-                    <p className={styles.detailLabel}>Delivery</p>
-                    <p className={styles.detailValue}>
+                    <Field label="Seller">{conversation.sellerId?.businessName}</Field>
+                    <Field label="Buyer">
+                        {conversation.buyerName} · {conversation.buyerEmail}
+                    </Field>
+                    <Field label="Delivery">
                         {conversation.deliveryAddress}, {conversation.deliveryCity} · {conversation.deliveryPhone}
-                    </p>
-
-                    <p className={styles.detailLabel}>Delivery person</p>
-                    <p className={styles.detailValue}>
+                    </Field>
+                    <Field label="Delivery person">
                         {conversation.shippingDetails?.riderName || "No name"}
                         {riderPhone ? ` · +${riderPhone}` : " · no phone saved"}
-                    </p>
-
-                    <p className={styles.detailLabel}>Shipped</p>
-                    <p className={styles.detailValue}>
+                    </Field>
+                    <Field label="Shipped">
                         {formatDateTime(conversation.shippedAt)} · delivery window {conversation.deliveryWindowDays || 0} day(s)
-                    </p>
+                    </Field>
+                    <Field label="Parcel code">{conversation.deliveryPin || "—"}</Field>
+                    <Field label="Money held">
+                        Products {naira(conversation.amount)} + delivery {naira(deliveryFee)} = {naira(totalNaira)}
+                    </Field>
 
-                    <p className={styles.detailLabel}>Parcel code</p>
-                    <p className={styles.detailValue}>{conversation.deliveryPin || "—"}</p>
-
-                    <p className={styles.detailLabel}>Money held</p>
-                    <p className={styles.detailValue}>
-                        Products ₦{conversation.amount?.toLocaleString()} + delivery ₦{deliveryFee.toLocaleString()} = ₦{totalNaira.toLocaleString()}
-                    </p>
-
-                    <p className={styles.detailLabel}>Products Ordered (as seen at order time)</p>
+                    <p className={styles.fieldLabel}>Products ordered (as seen at order time)</p>
                     {conversation.orderedProductSnapshot?.map((item, i) => (
                         <div key={i} className={styles.snapshotItem}>
                             {item.image ? <img src={item.image} alt={item.name} className={styles.snapshotImg} /> : null}
                             <div>
-                                <p className={styles.snapshotName}>{item.name} x{item.quantity}</p>
+                                <p className={styles.snapshotName}>
+                                    {item.name} x{item.quantity}
+                                </p>
                                 <p className={styles.snapshotMeta}>
-                                    ₦{item.price?.toLocaleString()}
+                                    {naira(item.price)}
                                     {item.colors?.length > 0 ? ` · ${item.colors.join(", ")}` : ""}
                                     {item.sizes?.length > 0 ? ` · Size: ${item.sizes.join(", ")}` : ""}
                                 </p>
@@ -334,26 +364,26 @@ const AdminDisputeDetailPage = () => {
 
                     {conversation.deliveredAt ? (
                         <p className={styles.contradictionNote}>
-                            ⚠️ Buyer confirmed delivery with the parcel code on {formatDateTime(conversation.deliveredAt)}
+                            Buyer confirmed delivery with the parcel code on {formatDateTime(conversation.deliveredAt)}
                         </p>
                     ) : (
-                        <p className={styles.detailValue}>The buyer has not confirmed delivery with the parcel code.</p>
+                        <p className={styles.fieldValue}>The buyer has not confirmed delivery with the parcel code.</p>
                     )}
 
                     {!resolved ? (
                         <div className={styles.resolutionActions}>
-                            <h3 className={styles.panelTitle}>Resolve Dispute</h3>
+                            <h3 className={styles.panelTitle}>Resolve dispute</h3>
 
                             {!conversation.dispute?.responseDeadline ? (
-                                <button className={styles.notifyBtn} onClick={handleNotifyParties} disabled={notifying}>
-                                    {notifying ? "Notifying..." : "Ask Both Parties to Respond"}
+                                <button className={styles.ghostBtnFull} onClick={handleNotifyParties} disabled={notifying}>
+                                    {notifying ? "Notifying..." : "Ask both parties to respond"}
                                 </button>
                             ) : (
                                 <p className={styles.deadlineText}>
                                     Both parties were asked to respond by {formatDateTime(conversation.dispute.responseDeadline)}
                                 </p>
                             )}
-                            {notifyError ? <p className={styles.errorText}>{notifyError}</p> : null}
+                            {notifyError ? <p className={styles.errorLine}>{notifyError}</p> : null}
 
                             <textarea
                                 className={styles.noteInput}
@@ -364,26 +394,18 @@ const AdminDisputeDetailPage = () => {
                                 maxLength={500}
                             />
 
-                            {resolveError ? <p className={styles.errorText}>{resolveError}</p> : null}
+                            {resolveError ? <p className={styles.errorLine}>{resolveError}</p> : null}
 
-                            <button
-                                className={styles.releaseBtn}
-                                onClick={() => handleResolve("seller")}
-                                disabled={resolving}
-                            >
-                                Release Full Amount to Seller
+                            <button className={styles.releaseBtn} onClick={() => handleResolve("seller")} disabled={resolving}>
+                                Release full amount to seller
                             </button>
-                            <button
-                                className={styles.refundBtn}
-                                onClick={() => handleResolve("buyer")}
-                                disabled={resolving}
-                            >
-                                Refund Full Amount to Buyer
+                            <button className={styles.refundBtn} onClick={() => handleResolve("buyer")} disabled={resolving}>
+                                Refund full amount to buyer
                             </button>
 
                             {!showSplitInput ? (
-                                <button className={styles.splitToggleBtn} onClick={() => setShowSplitInput(true)}>
-                                    Split Between Both
+                                <button className={styles.ghostBtnFull} onClick={() => setShowSplitInput(true)}>
+                                    Split between both
                                 </button>
                             ) : (
                                 <div className={styles.splitBox}>
@@ -404,7 +426,7 @@ const AdminDisputeDetailPage = () => {
 
                                     {splitMode === "percent" ? (
                                         <div className={styles.splitRow}>
-                                            <label>Seller gets:</label>
+                                            <label>Seller gets</label>
                                             <input
                                                 type="number"
                                                 min="1"
@@ -424,7 +446,7 @@ const AdminDisputeDetailPage = () => {
                                                 value={splitAmount}
                                                 onChange={(e) => setSplitAmount(e.target.value)}
                                             />
-                                            <span>· Buyer gets ₦{splitBuyerNaira.toLocaleString()}</span>
+                                            <span>· Buyer gets {naira(splitBuyerNaira)}</span>
                                         </div>
                                     )}
 
@@ -432,19 +454,34 @@ const AdminDisputeDetailPage = () => {
                                         Failed delivery that was the buyer's fault: give the seller the delivery fee plus the courier's return fee; the buyer gets the rest.
                                     </p>
 
-                                    <button
-                                        className={styles.splitConfirmBtn}
-                                        onClick={() => handleResolve("split")}
-                                        disabled={resolving}
-                                    >
-                                        Confirm Split
+                                    <button className={styles.splitConfirmBtn} onClick={() => handleResolve("split")} disabled={resolving}>
+                                        Confirm split
                                     </button>
                                 </div>
                             )}
                         </div>
                     ) : null}
-                </div>
+                </section>
             </div>
+
+            {pending ? (
+                <div className={styles.overlay}>
+                    <div className={styles.dialog} role="dialog" aria-modal="true">
+                        <h3 className={styles.dialogTitle}>Please confirm</h3>
+                        <p className={styles.dialogText}>
+                            You are about to {pending.confirmText}. This cannot be undone.
+                        </p>
+                        <div className={styles.dialogActions}>
+                            <button className={styles.ghostBtn} onClick={() => setPending(null)} disabled={resolving}>
+                                Cancel
+                            </button>
+                            <button className={styles.confirmBtn} onClick={handleConfirmResolve} disabled={resolving}>
+                                {resolving ? "Working..." : "Yes, continue"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
         </div>
     );
 };

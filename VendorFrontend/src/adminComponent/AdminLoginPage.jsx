@@ -9,7 +9,9 @@ const AdminLoginPage = () => {
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
 
-    const handleLogin = async () => {
+    const handleLogin = async (e) => {
+        e.preventDefault();
+
         if (!passkey.trim()) {
             setError("Enter the admin passkey");
             return;
@@ -19,8 +21,8 @@ const AdminLoginPage = () => {
 
         const data = await adminLogin(passkey.trim());
 
-        if (data?.error) {
-            setError(data.error);
+        if (data?.error || !data?.token) {
+            setError(data?.error || "Login failed. Please try again.");
             setLoading(false);
             return;
         }
@@ -30,19 +32,26 @@ const AdminLoginPage = () => {
     };
 
     return (
-        <div className={styles.container}>
-            <h1 className={styles.title}>Admin Login</h1>
-            <input
-                type="password"
-                className={styles.input}
-                placeholder="Enter admin passkey"
-                value={passkey}
-                onChange={(e) => setPasskey(e.target.value)}
-            />
-            {error ? <p className={styles.error}>{error}</p> : null}
-            <button className={styles.loginBtn} onClick={handleLogin} disabled={loading}>
-                {loading ? "Checking..." : "Login"}
-            </button>
+        <div className={styles.page}>
+            <form className={styles.card} onSubmit={handleLogin}>
+                <h1 className={styles.title}>Admin login</h1>
+                <p className={styles.subtitle}>MoonStore team only</p>
+
+                <input
+                    type="password"
+                    className={styles.input}
+                    placeholder="Admin passkey"
+                    autoComplete="current-password"
+                    value={passkey}
+                    onChange={(e) => setPasskey(e.target.value)}
+                />
+
+                {error ? <p className={styles.error}>{error}</p> : null}
+
+                <button type="submit" className={styles.loginBtn} disabled={loading}>
+                    {loading ? "Checking..." : "Log in"}
+                </button>
+            </form>
         </div>
     );
 };

@@ -138,6 +138,7 @@ const StoreSettings = () => {
     const [reason, setReason] = useState("");
     const [reasonError, setReasonError] = useState("");
     const [deletePassword, setDeletePassword] = useState("");
+    const [exitReason, setExitReason] = useState("");
 
     const current = activeSection || "store";
     const isPending = seller?.onboardingStatus === "pending";
@@ -355,15 +356,21 @@ const StoreSettings = () => {
         showPopup("Payout setup complete", "You can now add products.", "reload");
     };
 
-    const closeDeletePopup = () => {
+      const closeDeletePopup = () => {
         setShowDeleteWarning(false);
         setDeletePassword("");
+        setExitReason("");
         setReasonError("");
     };
 
     const handleDeleteAccount = async () => {
-        if (reason.trim().length < 10) {
-            setReasonError("Please give a reason (at least 10 characters).");
+        if (!exitReason) {
+            setReasonError("Please choose a reason for leaving.");
+            return;
+        }
+
+        if (exitReason === "other" && reason.trim().length < 10) {
+            setReasonError("Please tell us a little more (at least 10 characters).");
             return;
         }
 
@@ -374,7 +381,7 @@ const StoreSettings = () => {
 
         setReasonError("");
         setDeleteLoading(true);
-        const data = await deleteSellerAccount(reason.trim(), deletePassword);
+        const data = await deleteSellerAccount(exitReason, reason.trim(), deletePassword);
         setDeleteLoading(false);
 
         if (data?.error) {
@@ -669,8 +676,28 @@ const StoreSettings = () => {
                         </p>
 
                         <div className={styles.field}>
+                            <label className={styles.label} htmlFor="exitReason">
+                                Why are you leaving?
+                            </label>
+                            <select
+                                id="exitReason"
+                                className={styles.input}
+                                value={exitReason}
+                                onChange={(e) => setExitReason(e.target.value)}
+                            >
+                                <option value="">Choose a reason</option>
+                                <option value="no_sales">I am not getting enough sales</option>
+                                <option value="too_expensive">The fees are too high</option>
+                                <option value="too_complicated">It is too complicated to use</option>
+                                <option value="other_platform">I found another platform</option>
+                                <option value="closing_business">I am closing my business</option>
+                                <option value="other">Something else</option>
+                            </select>
+                        </div>
+
+                        <div className={styles.field}>
                             <label className={styles.label} htmlFor="deleteReason">
-                                Please tell us why you are leaving (required)
+                                {exitReason === "other" ? "Tell us more (required)" : "Anything else you want to tell us? (optional)"}
                             </label>
                             <textarea
                                 id="deleteReason"
@@ -678,7 +705,7 @@ const StoreSettings = () => {
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
                                 placeholder="Your feedback helps us improve..."
-                                rows={4}
+                                rows={3}
                             />
                         </div>
 
@@ -709,7 +736,7 @@ const StoreSettings = () => {
                         </div>
                     </div>
                 </div>
-            ) : null} 
+            ) : null}
 
             {popup ? (
                 <div className={styles.overlay}>

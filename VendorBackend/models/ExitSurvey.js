@@ -8,6 +8,10 @@ const exitSurveySchema = new mongoose.Schema(
     plan: { type: String },
     slug: { type: String },
     reason: { type: String, required: true },
+    reasonCategory: {
+            type: String,
+            default: "", // old surveys have no category
+        },
   },
   { timestamps: true }
 );

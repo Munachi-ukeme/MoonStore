@@ -19,6 +19,7 @@ const {
   notifyDisputeParties,
   resolveDispute,
 } = require("../controllers/adminController")
+const { getInsights } = require("../controllers/insightsController");
 
 // only failed passkey attempts count against the limit
 const adminLoginLimiter = rateLimit({
@@ -48,5 +49,6 @@ router.get("/disputes/:conversationId", getDisputeDetail)
 router.post("/disputes/:conversationId/message", sendAdminMessage)
 router.post("/disputes/:conversationId/notify", notifyDisputeParties)
 router.post("/disputes/:conversationId/resolve", resolveDispute)
+router.get("/insights", getInsights);
 
 module.exports = router

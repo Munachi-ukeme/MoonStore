@@ -3,57 +3,94 @@ import { getRevenueSummaryAdmin } from "../api/api";
 import DateRangeFilter from "../adminComponent/DateRangeFilter";
 import styles from "./AdminRevenuePage.module.css";
 
+const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
+
 const AdminRevenuePage = () => {
+    const [range, setRange] = useState({ start: "", end: "" });
     const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [initialLoading, setInitialLoading] = useState(true);
-const [refreshing, setRefreshing] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
-    const handleFilterChange = async (start, end) => {
-    setRefreshing(true);
-    const result = await getRevenueSummaryAdmin(start, end);
-    if (result.error) {
-        setError(result.error);
-    } else {
-        setData(result);
-        setError("");
-    }
-    setRefreshing(false);
-    setInitialLoading(false);
-};
+    useEffect(() => {
+        let cancelled = false;
 
-useEffect(() => {
-    handleFilterChange("", "");
-}, []);
+        const load = async () => {
+            setError("");
+            const result = await getRevenueSummaryAdmin(range.start, range.end);
 
-if (initialLoading) return <p className={styles.stateText}>Loading revenue...</p>;
-if (error) return <p className={styles.errorText}>{error}</p>;
+            // an older answer arriving late must never replace a newer one
+            if (cancelled) return;
+
+            if (result.error) {
+                setError(result.error);
+                return;
+            }
+
+            setData(result);
+        };
+
+        load();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [range.start, range.end, attempt]);
+
+    const handleRangeChange = (start, end) => {
+        setRange({ start, end });
+    };
+
+    const averageOrder = data && data.orderCount > 0 ? Math.round(data.gmv / data.orderCount) : 0;
 
     return (
         <div className={styles.page}>
-            <h1 className={styles.title}>Revenue Overview</h1>
+            <div className={styles.header}>
+                <div>
+                    <h1 className={styles.title}>Revenue</h1>
+                    <p className={styles.subtitle}>What MoonStore has earned from paid orders</p>
+                </div>
 
-            <div className={styles.filterRow}>
-                <DateRangeFilter onChange={(start, end) => handleFilterChange(start, end)} />
+                <DateRangeFilter onChange={handleRangeChange} />
             </div>
 
-            <div className={styles.cards}>
-                <div className={styles.card}>
-                    <p className={styles.cardLabel}>GMV</p>
-                    <p className={styles.cardValue}>₦{data?.gmv?.toLocaleString() || 0}</p>
-                    <p className={styles.cardHint}>{data?.orderCount || 0} orders</p>
+            {error ? (
+                <div className={styles.errorBox}>
+                    <p className={styles.errorText}>{error}</p>
+                    <button className={styles.retryBtn} onClick={() => setAttempt((n) => n + 1)}>
+                        Try again
+                    </button>
                 </div>
-                <div className={styles.card}>
-                    <p className={styles.cardLabel}>Transaction Fee Revenue</p>
-                    <p className={styles.cardValue}>₦{data?.transactionFeeRevenue?.toLocaleString() || 0}</p>
+            ) : null}
+
+            {data ? (
+                <div className={styles.cards}>
+                    <div className={`${styles.card} ${styles.hero}`}>
+                        <p className={styles.label}>Our revenue</p>
+                        <p className={styles.heroValue}>{naira(data.totalRevenue)}</p>
+                        <p className={styles.hint}>Platform fees from {data.orderCount} paid orders</p>
+                    </div>
+
+                    <div className={styles.card}>
+                        <p className={styles.label}>Sales (GMV)</p>
+                        <p className={styles.value}>{naira(data.gmv)}</p>
+                        <p className={styles.hint}>Total value of paid orders</p>
+                    </div>
+
+                    <div className={styles.card}>
+                        <p className={styles.label}>Paid orders</p>
+                        <p className={styles.value}>{data.orderCount}</p>
+                        <p className={styles.hint}>In this period</p>
+                    </div>
+
+                    <div className={styles.card}>
+                        <p className={styles.label}>Average order</p>
+                        <p className={styles.value}>{naira(averageOrder)}</p>
+                        <p className={styles.hint}>Sales divided by orders</p>
+                    </div>
                 </div>
-                
-                <div className={`${styles.card} ${styles.totalCard}`}>
-                    <p className={styles.cardLabel}>Total Revenue</p>
-                    <p className={styles.cardValue}>₦{data?.totalRevenue?.toLocaleString() || 0}</p>
-                </div>
-            </div>
+            ) : null}
+
+            {!data && !error ? <p className={styles.state}>Loading revenue...</p> : null}
         </div>
     );
 };

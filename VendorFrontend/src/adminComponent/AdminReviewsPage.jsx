@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from "react";
 import { getReviewsAdmin, removeReviewAdmin } from "../api/api";
 import styles from "./AdminReviewsPage.module.css";
 
+const LOW_RATING = 2; // stars at or below this count as "low"
+
 const renderStars = (value) => `${"★".repeat(value)}${"☆".repeat(5 - value)}`;
 
 const formatDate = (value) =>
@@ -11,6 +13,7 @@ const AdminReviewsPage = () => {
     const [reviews, setReviews] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [filter, setFilter] = useState("all");
 
     const [target, setTarget] = useState(null);
     const [reason, setReason] = useState("");
@@ -25,7 +28,7 @@ const AdminReviewsPage = () => {
             setError(data.error);
         } else {
             setError("");
-            setReviews(data.reviews);
+            setReviews(data.reviews || []);
         }
         setLoading(false);
     }, []);
@@ -49,26 +52,47 @@ const AdminReviewsPage = () => {
         setReason("");
     };
 
+    const visible = filter === "low" ? reviews.filter((review) => review.storeRating <= LOW_RATING) : reviews;
+
     if (loading) return <p className={styles.note}>Loading reviews...</p>;
 
     if (error) {
         return (
-            <div className={styles.page}>
-                <p className={styles.note}>{error}</p>
-                <button className={styles.btn} onClick={loadReviews}>Try again</button>
+            <div className={styles.errorBox}>
+                <p className={styles.errorText}>{error}</p>
+                <button className={styles.btn} onClick={loadReviews}>
+                    Try again
+                </button>
             </div>
         );
     }
 
     return (
         <div className={styles.page}>
-            <h2 className={styles.heading}>Reviews</h2>
-            <p className={styles.note}>The latest 100 reviews. Remove only abusive, false or off-topic ones. A removed review cannot be posted again for that order.</p>
+            <div className={styles.header}>
+                <div>
+                    <h1 className={styles.heading}>Reviews</h1>
+                    <p className={styles.note}>
+                        The latest 100 reviews. Remove only abusive, false or off-topic ones. A removed review cannot be posted again for that order.
+                    </p>
+                </div>
 
-            {reviews.length === 0 ? <p className={styles.note}>No reviews yet.</p> : null}
+                <div className={styles.segment}>
+                    <button className={filter === "all" ? styles.segActive : styles.segBtn} onClick={() => setFilter("all")}>
+                        All
+                    </button>
+                    <button className={filter === "low" ? styles.segActive : styles.segBtn} onClick={() => setFilter("low")}>
+                        Low ratings
+                    </button>
+                </div>
+            </div>
+
+            {visible.length === 0 ? (
+                <p className={styles.note}>{reviews.length === 0 ? "No reviews yet." : "No low-rated reviews."}</p>
+            ) : null}
 
             <div className={styles.list}>
-                {reviews.map((review) => (
+                {visible.map((review) => (
                     <div key={review._id} className={styles.card}>
                         <div className={styles.top}>
                             <span className={styles.store}>{review.sellerId?.businessName || "Store"}</span>
@@ -77,7 +101,7 @@ const AdminReviewsPage = () => {
 
                         <p className={styles.stars}>Store {renderStars(review.storeRating)}</p>
 
-                        {review.items.map((item) => (
+                        {(review.items || []).map((item) => (
                             <p key={item.productId} className={styles.item}>
                                 {item.productName} <span className={styles.stars}>{renderStars(item.rating)}</span>
                             </p>
@@ -85,30 +109,32 @@ const AdminReviewsPage = () => {
 
                         {review.comment ? <p className={styles.comment}>{review.comment}</p> : null}
 
-                        {review.replyText ? (
-                            <p className={styles.reply}>Seller reply: {review.replyText}</p>
-                        ) : null}
+                        {review.replyText ? <p className={styles.reply}>Seller reply: {review.replyText}</p> : null}
 
-                        <p className={styles.meta}>By {review.buyerFirstName || "Buyer"}</p>
+                        <div className={styles.bottom}>
+                            <p className={styles.meta}>By {review.buyerFirstName || "Buyer"}</p>
 
-                        <button
-                            className={styles.removeBtn}
-                            onClick={() => {
-                                setTarget(review);
-                                setReason("");
-                            }}
-                        >
-                            Remove
-                        </button>
+                            <button
+                                className={styles.removeBtn}
+                                onClick={() => {
+                                    setTarget(review);
+                                    setReason("");
+                                }}
+                            >
+                                Remove
+                            </button>
+                        </div>
                     </div>
                 ))}
             </div>
 
             {target ? (
                 <div className={styles.overlay}>
-                    <div className={styles.modal}>
-                        <h3>Remove this review?</h3>
-                        <p>It will disappear from the store and product pages. Add a short reason for your records.</p>
+                    <div className={styles.modal} role="dialog" aria-modal="true">
+                        <h3 className={styles.modalTitle}>Remove this review?</h3>
+                        <p className={styles.modalText}>
+                            It will disappear from the store and product pages. Add a short reason for your records.
+                        </p>
                         <textarea
                             className={styles.textarea}
                             value={reason}
@@ -131,10 +157,14 @@ const AdminReviewsPage = () => {
 
             {popup ? (
                 <div className={styles.overlay}>
-                    <div className={styles.modal}>
-                        <h3>{popup.title}</h3>
-                        <p>{popup.text}</p>
-                        <button className={styles.btn} onClick={() => setPopup(null)}>OK</button>
+                    <div className={styles.modal} role="dialog" aria-modal="true">
+                        <h3 className={styles.modalTitle}>{popup.title}</h3>
+                        <p className={styles.modalText}>{popup.text}</p>
+                        <div className={styles.modalBtns}>
+                            <button className={styles.btnSolid} onClick={() => setPopup(null)}>
+                                OK
+                            </button>
+                        </div>
                     </div>
                 </div>
             ) : null}

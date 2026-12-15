@@ -5,10 +5,10 @@ const Product = require("../models/Product");
 const Seller = require("../models/Seller");
 
 const Transaction = require("../models/Transaction");
-const Category = require("../models/Category");
 const { getIO } = require("./socket");
 const { sendSms } = require("./termii");
 
+const { deleteSellerData, recordSellerEvent } = require("./sellerLifecycle");
 const { hasActiveEscrow } = require("./hasActiveEscrow");
 const { retryRelease, retryRefund, retryPayout } = require("./escrowpay");
 const { getFullAmountMinor, releaseFunds, refundFunds, payoutToSeller } = require("./escrowActions");
@@ -293,6 +293,8 @@ const startCronJobs = () => {
                     seller.deactivatedAt = new Date();
                     await seller.save();
 
+                    await recordSellerEvent(seller, "deactivated", "inactivity");
+
                     await sendStoreDeactivatedEmail(seller.email, seller.businessName)
                         .catch((err) => console.error("Deactivation email error:", err.message));
 
@@ -334,17 +336,11 @@ const startCronJobs = () => {
                 }
 
                 try {
-                    const conversations = await Conversation.find({ sellerId: seller._id });
-                    const conversationIds = conversations.map((c) => c._id);
-
-                    await Message.deleteMany({ conversationId: { $in: conversationIds } });
-                    await Conversation.deleteMany({ sellerId: seller._id });
-                    await Product.deleteMany({ sellerId: seller._id });
-                    await Category.deleteMany({ sellerId: seller._id });
-
                     const sellerInfo = { businessName: seller.businessName, email: seller.email };
 
-                    await seller.deleteOne();
+                    // one shared routine removes everything that belongs to the seller (data, reviews, analytics, photos)
+                    await deleteSellerData(seller);
+                    await recordSellerEvent(seller, "deleted", "inactivity");
 
                     await sendStoreDeletedEmail(sellerInfo.email, sellerInfo.businessName)
                         .catch((err) => console.error("Store deleted email error:", err.message));

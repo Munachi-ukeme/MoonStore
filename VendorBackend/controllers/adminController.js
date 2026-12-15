@@ -2,8 +2,6 @@ const Seller = require("../models/Seller");
 const Conversation = require("../models/Conversation");
 const Message = require("../models/Message");
 const PDFDocument = require("pdfkit");
-const Product = require("../models/Product");
-const Category = require("../models/Category");
 const ExitSurvey = require("../models/ExitSurvey");
 
 const Transaction = require("../models/Transaction");
@@ -15,6 +13,7 @@ const { restoreStockOnRefund } = require("../utils/restoreStockOnRefund");
 const { getIO } = require("../utils/socket");
 const { sendSms } = require("../utils/termii");
 const { applyDisputeOutcome } = require("../utils/strikes");
+const { deleteSellerData, recordSellerEvent } = require("../utils/sellerLifecycle");
 const { createAdminToken, clearAdminToken, hasActiveAdminSession, isValidAdminToken } = require("../utils/adminSession");
 
 
@@ -49,6 +48,7 @@ const activateStore = async (req, res) => {
 
     const { email } = req.body;
 
+    // new: false returns the seller as it was BEFORE the change, so we know if it was really inactive
     const seller = await Seller.findOneAndUpdate(
       { email },
       {
@@ -57,11 +57,15 @@ const activateStore = async (req, res) => {
         deactivatedAt: null,
         inactivityWarningSent: false,
       },
-      { new: true }
+      { new: false }
     );
 
     if (!seller) {
       return res.status(404).json({ message: "Seller not found" });
+    }
+
+    if (!seller.isActive) {
+      await recordSellerEvent(seller, "reactivated", "admin");
     }
 
     res.json({ message: `${seller.businessName} store activated successfully` });
@@ -80,14 +84,19 @@ const deactivateStore = async (req, res) => {
 
     const { email } = req.body;
 
+    // new: false returns the seller as it was BEFORE the change, so we know if it was really active
     const seller = await Seller.findOneAndUpdate(
       { email },
       { isActive: false },
-      { new: true }
+      { new: false }
     );
 
     if (!seller) {
       return res.status(404).json({ message: "Seller not found" });
+    }
+
+    if (seller.isActive) {
+      await recordSellerEvent(seller, "deactivated", "admin");
     }
 
     res.json({ message: `${seller.businessName} store deactivated successfully` });
@@ -120,15 +129,9 @@ const deleteSeller = async (req, res) => {
       });
     }
 
-    const conversations = await Conversation.find({ sellerId: seller._id });
-    const conversationIds = conversations.map((c) => c._id);
-
-    await Message.deleteMany({ conversationId: { $in: conversationIds } });
-    await Conversation.deleteMany({ sellerId: seller._id });
-
-    await Product.deleteMany({ sellerId: seller._id });
-    await Category.deleteMany({ sellerId: seller._id });
-    await seller.deleteOne();
+    // one shared routine removes everything that belongs to the seller (data, reviews, analytics, photos)
+    await deleteSellerData(seller);
+    await recordSellerEvent(seller, "deleted", "admin");
 
     res.json({ message: "Seller account and all data deleted successfully" });
   } catch (error) {
@@ -204,7 +207,7 @@ const getReportedConversations = async (req, res) => {
 
     res.json({ reports: reportedConversations });
   } catch (err) {
-    res.status(500).json({ message: "Server error" });
+    sendServerError(res, err, "getReportedConversations");
   }
 };
 
@@ -274,7 +277,11 @@ const exportConversationPdf = async (req, res) => {
 
     doc.end();
   } catch (err) {
-    res.status(500).json({ message: "Server error" });
+    if (res.headersSent) {
+      console.error("exportConversationPdf error:", err.message);
+      return res.end();
+    }
+    sendServerError(res, err, "exportConversationPdf");
   }
 };
 
@@ -284,9 +291,11 @@ const getRevenueSummary = async (req, res) => {
 
     const { startDate, endDate } = req.query;
 
+    const isDay = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
     const dateFilter = {};
-    if (startDate) dateFilter.$gte = new Date(startDate);
-    if (endDate) dateFilter.$lte = new Date(endDate);
+    if (isDay(startDate)) dateFilter.$gte = new Date(`${startDate}T00:00:00.000+01:00`);
+    if (isDay(endDate)) dateFilter.$lte = new Date(`${endDate}T23:59:59.999+01:00`);
 
     const matchStage =
       Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {};
@@ -322,7 +331,7 @@ const getRevenueSummary = async (req, res) => {
       orderCount,
     });
   } catch (err) {
-    res.status(500).json({ message: "Server error" });
+    sendServerError(res, err, "getRevenueSummary");
   }
 };
 
@@ -334,7 +343,7 @@ const getExitSurveys = async (req, res) => {
 
     res.json({ exitSurveys });
   } catch (err) {
-    res.status(500).json({ message: "Server error" });
+    sendServerError(res, err, "getExitSurveys");
   }
 };
 
@@ -350,7 +359,7 @@ const getDisputedConversations = async (req, res) => {
 
         res.json({ disputes });
     } catch (err) {
-        res.status(500).json({ message: "Server error" });
+        sendServerError(res, err, "getDisputedConversations");
     }
 };
 
@@ -372,7 +381,7 @@ const getDisputeDetail = async (req, res) => {
 
         res.json({ conversation, messages });
     } catch (err) {
-        res.status(500).json({ message: "Server error" });
+        sendServerError(res, err, "getDisputeDetail");
     }
 };
 
@@ -410,7 +419,7 @@ const sendAdminMessage = async (req, res) => {
 
         res.status(201).json({ message });
     } catch (err) {
-        res.status(500).json({ message: "Server error" });
+        sendServerError(res, err, "sendAdminMessage");
     }
 };
 

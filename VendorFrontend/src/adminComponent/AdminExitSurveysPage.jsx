@@ -1,68 +1,128 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import { getExitSurveys } from "../api/api";
+import { whatsappLink } from "../utils/whatsappLink";
 import styles from "./AdminExitSurveysPage.module.css";
 
+// the same labels as the backend list in utils/exitReasons.js
+const REASON_LABELS = {
+    no_sales: "Not enough sales",
+    too_expensive: "Fees too high",
+    too_complicated: "Too complicated",
+    other_platform: "Found another platform",
+    closing_business: "Closing business",
+    other: "Something else",
+};
+
 const AdminExitSurveysPage = () => {
-  const [surveys, setSurveys] = useState([]);
-  const [initialLoading, setInitialLoading] = useState(true);
-  const [error, setError] = useState("");
+    const [surveys, setSurveys] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [attempt, setAttempt] = useState(0);
+    const [search, setSearch] = useState("");
 
-  useEffect(() => {
-    const fetchSurveys = async () => {
-      const data = await getExitSurveys();
+    useEffect(() => {
+        let cancelled = false;
 
-      if (data?.error) {
-        setError(data.error);
-      } else {
-        setSurveys(data.exitSurveys);
-      }
+        const load = async () => {
+            setLoading(true);
+            setError("");
+            const result = await getExitSurveys();
 
-      setInitialLoading(false);
-    };
+            if (cancelled) return;
 
-    fetchSurveys();
-  }, []);
+            if (result.error) {
+                setError(result.error);
+            } else {
+                setSurveys(result.exitSurveys || []);
+            }
 
-  if (initialLoading) {
-    return <p className={styles.loading}>Loading exit surveys...</p>;
-  }
+            setLoading(false);
+        };
 
-  return (
-    <div className={styles.container}>
-      <h2 className={styles.title}>Exit Surveys</h2>
+        load();
 
-      {error ? <p className={styles.error}>{error}</p> : null}
+        return () => {
+            cancelled = true;
+        };
+    }, [attempt]);
 
-      {surveys.length === 0 ? (
-        <p className={styles.empty}>No exit surveys yet.</p>
-      ) : (
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Business Name</th>
-              <th>Email</th>
-              <th>WhatsApp</th>
-              <th>Plan</th>
-              <th>Reason</th>
-              <th>Date</th>
-            </tr>
-          </thead>
-          <tbody>
-            {surveys.map((survey) => (
-              <tr key={survey._id}>
-                <td>{survey.businessName}</td>
-                <td>{survey.email}</td>
-                <td>{survey.whatsappNumber}</td>
-                <td>{survey.plan}</td>
-                <td className={styles.reasonCell}>{survey.reason}</td>
-                <td>{new Date(survey.createdAt).toLocaleDateString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
+    const term = search.trim().toLowerCase();
+
+    const visible = surveys.filter((survey) => {
+        if (!term) return true;
+
+        const label = REASON_LABELS[survey.reasonCategory] || "";
+        const text = `${survey.businessName} ${survey.email} ${survey.reason} ${label}`.toLowerCase();
+
+        return text.includes(term);
+    });
+
+    return (
+        <div className={styles.page}>
+            <div className={styles.header}>
+                <div>
+                    <h1 className={styles.title}>Exit surveys</h1>
+                    <p className={styles.subtitle}>Why sellers left. {surveys.length} so far</p>
+                </div>
+
+                <input
+                    type="search"
+                    className={styles.search}
+                    placeholder="Search store, email or reason"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                />
+            </div>
+
+            {error ? (
+                <div className={styles.errorBox}>
+                    <p className={styles.errorText}>{error}</p>
+                    <button className={styles.retryBtn} onClick={() => setAttempt((n) => n + 1)}>
+                        Try again
+                    </button>
+                </div>
+            ) : null}
+
+            {loading && !error ? <p className={styles.state}>Loading exit surveys...</p> : null}
+
+            {!loading && !error && visible.length === 0 ? (
+                <p className={styles.state}>{surveys.length === 0 ? "No exit surveys yet." : "Nothing matches your search."}</p>
+            ) : null}
+
+            <div className={styles.list}>
+                {visible.map((survey) => (
+                    <div key={survey._id} className={styles.row}>
+                        <div className={styles.store}>
+                            <p className={styles.name}>{survey.businessName}</p>
+                            <p className={styles.meta}>{survey.email}</p>
+                            <p className={styles.meta}>moonstore.ng/{survey.slug}</p>
+                        </div>
+
+                        <div className={styles.reason}>
+                            {REASON_LABELS[survey.reasonCategory] ? (
+                                <span className={styles.tag}>{REASON_LABELS[survey.reasonCategory]}</span>
+                            ) : null}
+                            <p className={styles.note}>{survey.reason}</p>
+                        </div>
+
+                        <div className={styles.side}>
+                            <p className={styles.meta}>{new Date(survey.createdAt).toLocaleDateString("en-NG")}</p>
+                            {survey.whatsappNumber ? (
+                                <a
+                                    className={styles.link}
+                                    href={whatsappLink(survey.whatsappNumber)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    WhatsApp
+                                </a>
+                            ) : null}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
 };
 
 export default AdminExitSurveysPage;

@@ -20,8 +20,9 @@ const getAdminHeaders = () => {
 export const getSellerToken = () => localStorage.getItem("token") || "";
 export const getAdminToken = () => localStorage.getItem("moonstore_admin_token") || "";
 
+const ADMIN_LOGIN_PATH = "/admin/login"; 
 // Core Fetch Wrapper handling Timeouts & Global 503 Maintenance Mode
-const fetchWithTimeout = async (url, options = {}, timeout = 20000) => {
+const fetchWithTimeout = async (url, options = {}, timeout = 30000) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
 
@@ -46,6 +47,15 @@ const fetchWithTimeout = async (url, options = {}, timeout = 20000) => {
       window.dispatchEvent(new Event("maintenance_active"));
       const errorData = await res.json().catch(() => ({}));
       throw new Error(errorData.message || "System is currently under maintenance.");
+    }
+
+        // an admin request that is refused means the admin session ended (for example after a server restart)
+    if (res.status === 401 && url.includes("/admin/") && !url.endsWith("/admin/login")) {
+      localStorage.removeItem("moonstore_admin_token");
+      if (window.location.pathname !== ADMIN_LOGIN_PATH) {
+        window.location.assign(ADMIN_LOGIN_PATH);
+      }
+      throw new Error("Your admin session ended. Please log in again.");
     }
 
     return res;
@@ -629,12 +639,12 @@ export const changeSellerPassword = async (currentPassword, newPassword) => {
   }
 };
 
-export const deleteSellerAccount = async (reason, password) => {
+export const deleteSellerAccount = async (reasonCategory, reason, password) => {
   try {
     const res = await fetchWithTimeout(`${BASE_URL}/seller/account`, {
       method: "DELETE",
       headers: getAuthHeaders(),
-      body: JSON.stringify({ reason, password}),
+      body: JSON.stringify({reasonCategory, reason, password}),
     });
     const json = await res.json();
     if (!res.ok) return { error: json.message || "Failed to delete seller account." };
@@ -897,6 +907,22 @@ export const adminLogout = async () => {
 export const getRevenueSummaryAdmin = async (startDate, endDate) => {
   try {
     let url = `${BASE_URL}/admin/revenue-summary`;
+    const params = new URLSearchParams();
+    if (startDate) params.append("startDate", startDate);
+    if (endDate) params.append("endDate", endDate);
+    if (params.toString()) url += `?${params.toString()}`;
+
+    const res = await fetchWithTimeout(url, { headers: getAdminHeaders() });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not load revenue" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not load revenue. Please try again." };
+  }
+};
+export const getInsightsAdmin = async () => {
+   try {
+    let url = `${BASE_URL}/admin/insights`;
     const params = new URLSearchParams();
     if (startDate) params.append("startDate", startDate);
     if (endDate) params.append("endDate", endDate);

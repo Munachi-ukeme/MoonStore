@@ -1,49 +1,87 @@
-.container {
-    max-width: 360px;
-    margin: 100px auto;
-    padding: 32px 24px;
-    text-align: center;
-    background: #fff;
-    border-radius: 12px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+/* the login page sits outside the admin layout, so it brings its own colours */
+.page {
+  --brand: #6c47ff;
+  --brand-dark: #5a37e6;
+  --ink: #17151f;
+  --muted: #6b6880;
+  --line: #ebe8f5;
+  --bg: #f7f6fb;
+  --danger: #dc2626;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 16px;
+  background: var(--bg);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 360px;
+  padding: 32px 24px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
 }
 
 .title {
-    font-size: 18px;
-    font-weight: 700;
-    color: #1a1a1a;
-    margin-bottom: 20px;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.subtitle {
+  margin: -8px 0 8px 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .input {
-    width: 100%;
-    padding: 12px;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    font-size: 14px;
-    box-sizing: border-box;
-    margin-bottom: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px; /* 16px stops iPhones from zooming in when the field is tapped */
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--brand);
 }
 
 .error {
-    font-size: 12px;
-    color: #ef4444;
-    margin: 0 0 10px 0;
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger);
 }
 
 .loginBtn {
-    width: 100%;
-    padding: 13px;
-    background: #1a1a1a;
-    color: #fff;
-    border: none;
-    border-radius: 10px;
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
+  width: 100%;
+  padding: 13px;
+  border: none;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.loginBtn:hover {
+  background: var(--brand-dark);
 }
 
 .loginBtn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
+  opacity: 0.6;
+  cursor: not-allowed;
 }

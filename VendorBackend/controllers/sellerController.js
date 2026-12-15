@@ -2,11 +2,12 @@ const Seller = require("../models/Seller");
 const Product = require("../models/Product");
 const Category = require("../models/Category");
 const ExitSurvey = require("../models/ExitSurvey");
-const Analytics = require("../models/Analytics");
 const bcrypt = require("bcryptjs");
 const Conversation = require("../models/Conversation");
 const Message = require("../models/Message");
 const OrderReview = require("../models/OrderReview");
+const SellerEvent = require("../models/SellerEvent");
+const { EXIT_REASONS } = require("../utils/exitReasons");
 const { createPayoutAccount, resolveBankAccount } = require("../utils/escrowpay");
 const { cloudinary } = require("../middleware/upload");
 
@@ -53,33 +54,20 @@ const changePassword = async (req, res) => {
   }
 };
 
-// "https://res.cloudinary.com/x/image/upload/v123/moonstore/abc.jpg" -> "moonstore/abc"
-const publicIdFromUrl = (url) => {
-  if (typeof url !== "string") return null;
-  const match = url.match(/\/upload\/(?:v\d+\/)?(.+)\.[a-zA-Z0-9]+$/);
-  return match ? match[1] : null;
-};
 
-// removes photos from Cloudinary, 100 at a time. A failure here never blocks the account deletion
-const deleteCloudinaryImages = async (urls) => {
-  const ids = urls.map(publicIdFromUrl).filter(Boolean);
-
-  for (let i = 0; i < ids.length; i += 100) {
-    try {
-      await cloudinary.api.delete_resources(ids.slice(i, i + 100));
-    } catch (err) {
-      console.error("Cloudinary cleanup failed:", err.message);
-    }
-  }
-};
-
-// DELETE SELLER ACCOUNT. The seller must type their password to confirm
+// DELETE SELLER ACCOUNT. The seller picks a reason and types their password to confirm
 const deleteSeller = async (req, res) => {
   try {
-    const { reason, password } = req.body;
+    const { reasonCategory, reason, password } = req.body;
 
-    if (typeof reason !== "string" || reason.trim().length < 10) {
-      return res.status(400).json({ error: "Please provide a reason of at least 10 characters." });
+    if (typeof reasonCategory !== "string" || !EXIT_REASONS[reasonCategory]) {
+      return res.status(400).json({ error: "Please choose a reason for leaving." });
+    }
+
+    const note = typeof reason === "string" ? reason.trim().slice(0, 500) : "";
+
+    if (reasonCategory === "other" && note.length < 10) {
+      return res.status(400).json({ error: "Please tell us a little more (at least 10 characters)." });
     }
 
     if (typeof password !== "string" || !password) {
@@ -113,27 +101,13 @@ const deleteSeller = async (req, res) => {
       email: seller.email,
       whatsappNumber: seller.whatsappNumber,
       slug: seller.slug,
-      reason: reason.trim(),
+      reasonCategory,
+      reason: note || EXIT_REASONS[reasonCategory],
     });
 
-    // collect every photo first, delete them from Cloudinary after the database is clean
-    const products = await Product.find({ sellerId: seller._id }).select("images");
-    const imageUrls = [seller.logo, seller.bannerImage];
-    products.forEach((product) => imageUrls.push(...product.images));
-
-    const conversations = await Conversation.find({ sellerId: seller._id }).select("_id");
-    const conversationIds = conversations.map((c) => c._id);
-
-    await Message.deleteMany({ conversationId: { $in: conversationIds } });
-    await Conversation.deleteMany({ sellerId: seller._id });
-
-    await Product.deleteMany({ sellerId: seller._id });
-    await Category.deleteMany({ sellerId: seller._id });
-    await Analytics.deleteMany({ sellerId: seller._id });
-    await OrderReview.deleteMany({ sellerId: seller._id });
-    await seller.deleteOne();
-
-    await deleteCloudinaryImages(imageUrls);
+    // one shared routine removes everything that belongs to the seller
+    await deleteSellerData(seller);
+    await recordSellerEvent(seller, "deleted", "seller");
 
     res.json({ message: "Account and all data deleted successfully" });
   } catch (error) {

@@ -52,4 +52,8 @@ const transactionSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+transactionSchema.index({ type: 1, paidAt: -1 });
+transactionSchema.index({ sellerId: 1, paidAt: -1 });
+transactionSchema.index({ sellerId: 1, type: 1, createdAt: -1 });
+
 module.exports = mongoose.model("Transaction", transactionSchema);

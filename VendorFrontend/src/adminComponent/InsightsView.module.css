@@ -1,0 +1,353 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sectionHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sectionNote {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* ── small number cards ── */
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.miniStats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.statLabel {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.statValue {
+  margin: 2px 0 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statHint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* ── cards ── */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.cardNote {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.callout {
+  margin: 0 0 var(--space-2) 0;
+  padding: var(--space-2);
+  background: var(--brand-soft);
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.empty {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.twoCols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* ── chart ── */
+.segment {
+  display: flex;
+  padding: 3px;
+  background: var(--bg);
+  border-radius: 10px;
+  overflow-x: auto;
+}
+
+.segBtn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segActive {
+  background: var(--surface);
+  color: var(--brand);
+  box-shadow: 0 1px 2px rgba(23, 21, 31, 0.08);
+}
+
+.chartBox {
+  height: 240px;
+}
+
+.chartBoxSmall {
+  height: 180px;
+}
+
+.tip {
+  padding: 8px 12px;
+  background: var(--ink);
+  border-radius: 8px;
+}
+
+.tipDate {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: #c9c6d6;
+}
+
+.tipValue {
+  margin: 2px 0 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: #fff;
+}
+
+/* ── bars made from the progress element, so no inline styles are needed ── */
+.barRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.barText {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.barLabel {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.barDetail {
+  color: var(--muted);
+  text-align: right;
+}
+
+.progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 8px;
+  border: none;
+  border-radius: 999px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.progress::-webkit-progress-bar {
+  background: var(--bg);
+  border-radius: 999px;
+}
+
+.progress::-webkit-progress-value {
+  background: var(--brand);
+  border-radius: 999px;
+}
+
+.progress::-moz-progress-bar {
+  background: var(--brand);
+  border-radius: 999px;
+}
+
+/* ── tables ── */
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.table th,
+.table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table th {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cell {
+  border-radius: 6px;
+}
+
+.cellGood {
+  background: #f0fdf4;
+  color: var(--success);
+}
+
+.cellMid {
+  background: #fffbeb;
+  color: var(--warning);
+}
+
+.cellLow {
+  background: #fef2f2;
+  color: var(--danger);
+}
+
+.cellNone {
+  color: var(--muted);
+}
+
+.cellSub {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.link {
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* ── exit notes ── */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.note {
+  padding: var(--space-2);
+  background: var(--bg);
+  border-radius: 10px;
+}
+
+.noteName {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.noteDate {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.noteText {
+  margin: 4px 0 0 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .stats {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .twoCols {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .chartBox {
+    height: 280px;
+  }
+}
