@@ -102,7 +102,7 @@
     flex: 1 1 auto;
     max-width: 640px;
     height: auto;
-    margin-left: 160px;
+    margin-left: 130px;
   }
 
   .businessName {
@@ -111,5 +111,48 @@
 
   .rating {
     font-size: var(--fs-sm);
+  }
+}
+
+/* compact (product page) on a phone: one slim row that scrolls away. The search icon opens the bar */
+.searchToggle {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .compact {
+    position: static;
+  }
+
+  .compact .inner {
+    align-items: center;
+    height: auto;
+  }
+
+  .compact .brand {
+    flex: 1 1 0;
+  }
+
+  .compact .searchToggle {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 20px;
+    cursor: pointer;
+  }
+
+  .compact .searchBox {
+    display: none;
+  }
+
+  .compact .searchBox.searchOpen {
+    display: block;
   }
 }

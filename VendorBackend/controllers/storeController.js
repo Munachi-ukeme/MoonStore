@@ -130,19 +130,6 @@ const updateSettings = async (req, res) => {
       seller.phoneNumber = req.body.phoneNumber
     }
 
-    if (!seller.bankDetails) seller.bankDetails = {}
-    if (req.body.accountName !== undefined) {
-      seller.bankDetails.accountName = req.body.accountName
-    }
-
-    if (req.body.accountNumber !== undefined) {
-      seller.bankDetails.accountNumber = req.body.accountNumber
-    }
-
-    if (req.body.bankName !== undefined) {
-      seller.bankDetails.bankName = req.body.bankName
-    }
-
     const startedAt = Date.now()
     if (req.files && req.files.logo && req.files.logo.length > 0) {
       const logoResult = await cloudinary.uploader.upload(
@@ -181,7 +168,6 @@ const updateSettings = async (req, res) => {
         logo: seller.logo,
         bannerImage: seller.bannerImage,
         slug: seller.slug,
-        bankDetails: seller.bankDetails,
       },
     })
     } catch (error) {

@@ -1,15 +1,35 @@
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { IoSearchOutline } from "react-icons/io5";
 import SearchBar from "./SearchBar";
 import styles from "./Navbar.module.css";
 
 // One header for the whole store: logo and name on the left, the search bar next to it.
-// On a phone the search drops to a second row under the logo, still inside the same header.
-const Navbar = ({ store, rating, searchTerm, onSearchChange }) => {
+// Store page: the search filters as the buyer types (searchTerm and onSearchChange are passed in).
+// Other pages, such as a product page: the buyer types and presses Search, and goes to the store with that search.
+// compact: on a phone the header is one slim row that scrolls away, and a search icon opens the search bar.
+const Navbar = ({ store, rating, searchTerm, onSearchChange, compact = false }) => {
+    const navigate = useNavigate();
+    const params = useParams();
+    const [localTerm, setLocalTerm] = useState("");
+    const [searchOpen, setSearchOpen] = useState(false);
+
     const count = rating && rating.count > 0 ? rating.count : store?.totalReviews || 0;
     const average = rating && rating.count > 0 ? rating.average : store?.averageRating || 0;
     const initial = (store?.businessName || "S").trim().charAt(0).toUpperCase();
 
+    const isLive = typeof onSearchChange === "function";
+
+    const handleSubmit = () => {
+        const term = localTerm.trim();
+        const slug = store?.slug || params.slug;
+        if (!term || !slug) return;
+
+        navigate(`/${slug}?search=${encodeURIComponent(term)}`);
+    };
+
     return (
-        <header className={styles.navbar}>
+        <header className={compact ? `${styles.navbar} ${styles.compact}` : styles.navbar}>
             <div className={styles.inner}>
                 <div className={styles.brand}>
                     {store?.logo ? (
@@ -29,8 +49,25 @@ const Navbar = ({ store, rating, searchTerm, onSearchChange }) => {
                     </div>
                 </div>
 
-                <div className={styles.searchBox}>
-                    <SearchBar value={searchTerm} onChange={onSearchChange} />
+                {compact ? (
+                    <button
+                        type="button"
+                        className={styles.searchToggle}
+                        onClick={() => setSearchOpen((open) => !open)}
+                        aria-label="Search products"
+                        aria-expanded={searchOpen}
+                    >
+                        <IoSearchOutline />
+                    </button>
+                ) : null}
+
+                <div className={searchOpen ? `${styles.searchBox} ${styles.searchOpen}` : styles.searchBox}>
+                    <SearchBar
+                        value={isLive ? searchTerm : localTerm}
+                        onChange={isLive ? onSearchChange : setLocalTerm}
+                        onSubmit={isLive ? undefined : handleSubmit}
+                        autoFocus={compact && searchOpen}
+                    />
                 </div>
             </div>
         </header>

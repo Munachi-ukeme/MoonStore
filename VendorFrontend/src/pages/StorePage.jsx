@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { getStore, trackStoreVisit, getStoreReviewSummary } from "../api/api";
 import { getOrCreateSessionId, getSavedEmail, wasPopupDismissed } from "../utils/session";
 import Navbar from "../buyerComponent/Navbar";
@@ -23,6 +23,7 @@ const categoryIdOf = (product) =>
 
 const StorePage = () => {
     const { slug } = useParams();
+    const [searchParams] = useSearchParams();
     const [store, setStore] = useState(null);
     const [products, setProducts] = useState([]);
     const [categories, setCategories] = useState([]);
@@ -31,7 +32,8 @@ const StorePage = () => {
     const [errorStatus, setErrorStatus] = useState(null);
     const [showEmailPopup, setShowEmailPopup] = useState(false);
     const [activeCategory, setActiveCategory] = useState("all");
-    const [searchTerm, setSearchTerm] = useState("");
+    // a search sent from another page (for example a product page) arrives as ?search=word
+    const [searchTerm, setSearchTerm] = useState(() => (searchParams.get("search") || "").slice(0, 100));
     const [storeRating, setStoreRating] = useState({ average: 0, count: 0 });
 
     const loadStore = useCallback(async () => {

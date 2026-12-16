@@ -2,10 +2,12 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { trackProductClick, trackStoreVisit, getProduct, getStore, getProductReviews } from "../api/api";
 import { getOrCreateSessionId } from "../utils/session";
-import styles from "./ProductPage.module.css";
 import Navbar from "../buyerComponent/Navbar";
+import styles from "./ProductPage.module.css";
 
 const TRAY_KEY = (slug) => `moonstore_order_${slug}`;
+
+const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
 
 const ProductPage = () => {
     const { slug, productSlug } = useParams();
@@ -43,11 +45,16 @@ const ProductPage = () => {
     const loadData = async () => {
         setError(null);
         setLoading(true);
+
+        // a different product starts from a clean choice
+        setCurrentImage(0);
+        setQuantity(1);
+        setSelectedColor("");
+        setSelectedSize("");
+        setAddedToTray(false);
+
         try {
-            const [storeData, productData] = await Promise.all([
-                getStore(slug),
-                getProduct(slug, productSlug),
-            ]);
+            const [storeData, productData] = await Promise.all([getStore(slug), getProduct(slug, productSlug)]);
             if (storeData.error || productData.error) {
                 setError(storeData.error || productData.error || "Product not found.");
                 setLoading(false);
@@ -82,7 +89,7 @@ const ProductPage = () => {
             }
 
             setLoading(false);
-        } catch (err) {
+        } catch {
             setError("Something went wrong. Please try again.");
             setLoading(false);
         }
@@ -139,7 +146,7 @@ const ProductPage = () => {
             el.setAttribute("content", content);
         };
 
-        const description = product.description || `₦${product.price.toLocaleString()}`;
+        const description = product.description || naira(product.price);
         const image = product.images && product.images.length > 0 ? product.images[0] : "";
 
         setMetaProperty("og:title", product.name);
@@ -153,45 +160,49 @@ const ProductPage = () => {
         setMetaName("twitter:image", image);
     }, [product, store]);
 
-    const handleIncrease = () => setQuantity((prev) => prev + 1);
+    // a buyer cannot ask for more than the seller has in stock
+    const maxQuantity = typeof product?.stockCount === "number" && product.stockCount > 0 ? product.stockCount : 99;
 
-    const handleDecrease = () => {
-        if (quantity > 1) setQuantity((prev) => prev - 1);
-    };
+    const handleIncrease = () => setQuantity((prev) => Math.min(prev + 1, maxQuantity));
 
-  const handleColorSelect = (color) => setSelectedColor(color);
-const handleSizeSelect = (size) => setSelectedSize(size);
+    const handleDecrease = () => setQuantity((prev) => Math.max(prev - 1, 1));
 
-    const handleCopyLink = () => {
-        navigator.clipboard.writeText(window.location.href);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+    const handleCopyLink = async () => {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // the browser blocked copying, so nothing is shown as copied
+        }
     };
 
     const getMissingChoice = () => {
-    if (product.colors && product.colors.length > 0 && !selectedColor) return "Please choose a color.";
-    if (product.sizes && product.sizes.length > 0 && !selectedSize) return "Please choose a size.";
-    if (deliveryZones.length > 0 && !selectedZone) return "Please choose a delivery location.";
-    if (!buyerName.trim() || !deliveryAddress.trim() || !deliveryCity.trim() || !deliveryPhone.trim()) {
-        return "Please fill in your delivery details.";
-    }
-    return "";
-};
+        if (product.colors && product.colors.length > 0 && !selectedColor) return "Please choose a color.";
+        if (product.sizes && product.sizes.length > 0 && !selectedSize) return "Please choose a size.";
+        if (deliveryZones.length > 0 && !selectedZone) return "Please choose a delivery location.";
+        if (!buyerName.trim() || !deliveryAddress.trim() || !deliveryCity.trim() || !deliveryPhone.trim()) {
+            return "Please fill in your delivery details.";
+        }
+        return "";
+    };
 
     const handleAddToOrder = () => {
         if (!product.inStock || getMissingChoice()) return;
 
         try {
             const existing = localStorage.getItem(TRAY_KEY(slug));
-            const tray = existing ? JSON.parse(existing) : {
-                slug,
-                items: [],
-                buyerName: "",
-                deliveryAddress: "",
-                deliveryCity: "",
-                deliveryPhone: "",
-                deliveryZone: null,
-            };
+            const tray = existing
+                ? JSON.parse(existing)
+                : {
+                      slug,
+                      items: [],
+                      buyerName: "",
+                      deliveryAddress: "",
+                      deliveryCity: "",
+                      deliveryPhone: "",
+                      deliveryZone: null,
+                  };
 
             if (!tray.deliveryAddress && deliveryAddress) {
                 tray.deliveryAddress = deliveryAddress;
@@ -233,8 +244,17 @@ const handleSizeSelect = (size) => setSelectedSize(size);
 
     if (loading) {
         return (
-            <div className={styles.centered}>
-                <p className={styles.loadingText}>Loading product...</p>
+            <div className={styles.page}>
+                <div className={styles.skeletonNav} />
+                <div className={styles.main}>
+                    <div className={styles.layout}>
+                        <div className={styles.skeletonImage} />
+                        <div className={styles.skeletonInfo}>
+                            <div className={styles.skeletonLine} />
+                            <div className={styles.skeletonLineShort} />
+                        </div>
+                    </div>
+                </div>
             </div>
         );
     }
@@ -244,260 +264,269 @@ const handleSizeSelect = (size) => setSelectedSize(size);
             <div className={styles.centered}>
                 <p className={styles.errorText}>{error || "Product not found."}</p>
                 <button className={styles.retryBtn} onClick={loadData}>
-                    Try Again
+                    Try again
                 </button>
                 <button className={styles.backBtnAlt} onClick={() => navigate(`/${slug}`)}>
-                    ← Back to Store
+                    ← Back to store
                 </button>
             </div>
         );
     }
 
+    const missingChoice = getMissingChoice();
     const deliveryFee = selectedZone ? selectedZone.price : 0;
-    const total = (product.price * quantity) + deliveryFee;
+    const total = product.price * quantity + deliveryFee;
+    const showLowStock =
+        product.stockCount !== undefined && product.stockCount !== null && product.inStock && product.stockCount <= 5;
 
     return (
         <div className={styles.page}>
-            <Navbar store={store} />
+            <Navbar store={store} compact />
 
-            <button className={styles.backBtn} onClick={() => navigate(`/${slug}`)}>
-                ← Back to Store
-            </button>
+            <div className={styles.main}>
+                <button className={styles.backLink} onClick={() => navigate(`/${slug}`)}>
+                    ← Back to store
+                </button>
 
-            <div className={styles.container}>
+                <div className={styles.layout}>
+                    {product.images && product.images.length > 0 ? (
+                        <div className={styles.imageCard}>
+                            <img src={product.images[currentImage]} alt={product.name} className={styles.mainImage} />
+                            {product.images.length > 1 ? (
+                                <div className={styles.thumbnails}>
+                                    {product.images.map((img, i) => (
+                                        <img
+                                            key={i}
+                                            src={img}
+                                            alt={`${product.name} view ${i + 1}`}
+                                            className={
+                                                i === currentImage ? `${styles.thumb} ${styles.activeThumb}` : styles.thumb
+                                            }
+                                            onClick={() => setCurrentImage(i)}
+                                        />
+                                    ))}
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : (
+                        <div className={styles.noImage}>No image available</div>
+                    )}
 
-                {product.images && product.images.length > 0 ? (
-                    <div className={styles.imageSection}>
-                        <img
-                            src={product.images[currentImage]}
-                            alt={product.name}
-                            className={styles.mainImage}
-                        />
-                        {product.images.length > 1 ? (
-                            <div className={styles.thumbnails}>
-                                {product.images.map((img, i) => (
-                                    <img
-                                        key={i}
-                                        src={img}
-                                        alt={`${product.name} view ${i + 1}`}
-                                        className={
-                                            i === currentImage
-                                                ? `${styles.thumb} ${styles.activeThumb}`
-                                                : styles.thumb
-                                        }
-                                        onClick={() => setCurrentImage(i)}
+                    <div className={styles.infoCard}>
+                        <div className={styles.titleBlock}>
+                            {!product.inStock ? <span className={styles.soldOutBadge}>Sold out</span> : null}
+                            <h1 className={styles.name}>{product.name}</h1>
+                            <p className={styles.price}>{naira(product.price)}</p>
+                            {showLowStock ? <p className={styles.lowStockText}>Only {product.stockCount} left</p> : null}
+                        </div>
+
+                        {product.description ? <p className={styles.description}>{product.description}</p> : null}
+
+                        {product.colors && product.colors.length > 0 ? (
+                            <div className={styles.section}>
+                                <p className={styles.label}>Color</p>
+                                <div className={styles.options}>
+                                    {product.colors.map((color) => (
+                                        <button
+                                            key={color}
+                                            className={
+                                                selectedColor === color
+                                                    ? `${styles.optionBtn} ${styles.activeOption}`
+                                                    : styles.optionBtn
+                                            }
+                                            onClick={() => setSelectedColor(color)}
+                                        >
+                                            {color}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : null}
+
+                        {product.sizes && product.sizes.length > 0 ? (
+                            <div className={styles.section}>
+                                <p className={styles.label}>Size</p>
+                                <div className={styles.options}>
+                                    {product.sizes.map((size) => (
+                                        <button
+                                            key={size}
+                                            className={
+                                                selectedSize === size
+                                                    ? `${styles.optionBtn} ${styles.activeOption}`
+                                                    : styles.optionBtn
+                                            }
+                                            onClick={() => setSelectedSize(size)}
+                                        >
+                                            {size}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : null}
+
+                        <div className={styles.section}>
+                            <p className={styles.label}>Delivery details</p>
+
+                            {deliveryZones.length > 0 ? (
+                                <div className={styles.zonePicker}>
+                                    {deliveryZones.map((zone, i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            className={
+                                                selectedZone && selectedZone.label === zone.label
+                                                    ? `${styles.zoneBtn} ${styles.activeZone}`
+                                                    : styles.zoneBtn
+                                            }
+                                            onClick={() => setSelectedZone(zone)}
+                                        >
+                                            {zone.label} · {naira(zone.price)} ({zone.estimatedDays} days)
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : null}
+
+                            {addressAlreadySaved && !showChangeAddress ? (
+                                <div className={styles.savedAddress}>
+                                    <p className={styles.savedLine}>
+                                        {buyerName}
+                                        {deliveryPhone ? ` · ${deliveryPhone}` : ""}
+                                    </p>
+                                    <p className={styles.savedLine}>
+                                        {deliveryAddress}
+                                        {deliveryCity ? `, ${deliveryCity}` : ""}
+                                    </p>
+                                    <button className={styles.changeAddressBtn} onClick={() => setShowChangeAddress(true)}>
+                                        Change address
+                                    </button>
+                                </div>
+                            ) : (
+                                <>
+                                    <input
+                                        className={styles.input}
+                                        type="text"
+                                        placeholder="Your name"
+                                        autoComplete="name"
+                                        maxLength={60}
+                                        value={buyerName}
+                                        onChange={(e) => setBuyerName(e.target.value)}
                                     />
-                                ))}
-                            </div>
-                        ) : null}
-                    </div>
-                ) : (
-                    <div className={styles.noImage}>
-                        <p>No image available</p>
-                    </div>
-                )}
-
-                <div className={styles.info}>
-                    {product.inStock ? (
-    <span className={styles.inStockBadge}>In Stock</span>
-) : (
-    <span className={styles.soldOutBadge}>Sold Out</span>
-)}
-
-{product.stockCount !== undefined && product.stockCount !== null && product.inStock && product.stockCount <= 5 ? (
-    <p className={styles.lowStockText}>Only {product.stockCount} left</p>
-) : null}
-
-                    <h1 className={styles.name}>{product.name}</h1>
-                    <p className={styles.price}>₦{product.price.toLocaleString()}</p>
-
-                    {product.description ? (
-                        <p className={styles.description}>{product.description}</p>
-                    ) : null}
-
-                    {product.colors && product.colors.length > 0 ? (
-                        <div className={styles.selectorSection}>
-                            <p className={styles.selectorLabel}>Color</p>
-                            <p className={styles.deliveryHint}>Pick one color</p>
-                            <div className={styles.options}>
-                                {product.colors.map((color) => (
-                                    <button
-                                        key={color}
-                                        className={
-                                            selectedColor === color
-                                                ? `${styles.optionBtn} ${styles.activeOption}`
-                                                : styles.optionBtn
-                                        }
-                                        onClick={() => handleColorSelect(color)}
-                                    >
-                                        {color}
-                                    </button>
-                                ))}
-                            </div>
+                                    <input
+                                        className={styles.input}
+                                        type="text"
+                                        placeholder="Delivery address"
+                                        autoComplete="street-address"
+                                        maxLength={200}
+                                        value={deliveryAddress}
+                                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                                    />
+                                    <input
+                                        className={styles.input}
+                                        type="text"
+                                        placeholder="City"
+                                        autoComplete="address-level2"
+                                        maxLength={60}
+                                        value={deliveryCity}
+                                        onChange={(e) => setDeliveryCity(e.target.value)}
+                                    />
+                                    <input
+                                        className={styles.input}
+                                        type="tel"
+                                        placeholder="Phone number for delivery"
+                                        autoComplete="tel"
+                                        maxLength={15}
+                                        value={deliveryPhone}
+                                        onChange={(e) => setDeliveryPhone(e.target.value)}
+                                    />
+                                </>
+                            )}
                         </div>
-                    ) : null}
 
-                    {product.sizes && product.sizes.length > 0 ? (
-                        <div className={styles.selectorSection}>
-                            <p className={styles.selectorLabel}>Size</p>
-                            <p className={styles.deliveryHint}>Pick one size</p>
-                            <div className={styles.options}>
-                                {product.sizes.map((size) => (
-                                    <button
-                                        key={size}
-                                        className={
-                                            selectedSize === size
-                                                ? `${styles.optionBtn} ${styles.activeOption}`
-                                                : styles.optionBtn
-                                        }
-                                        onClick={() => handleSizeSelect(size)}
-                                    >
-                                        {size}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    ) : null}
-
-                    <div className={styles.deliverySection}>
-                        <p className={styles.selectorLabel}>Delivery Details</p>
-                        <p className={styles.deliveryHint}>Required — choose where we should deliver</p>
-
-                        {deliveryZones.length > 0 ? (
-                            <div className={styles.zonePicker}>
-                                {deliveryZones.map((zone, i) => (
-                                    <button
-                                        key={i}
-                                        type="button"
-                                        className={
-                                            selectedZone && selectedZone.label === zone.label
-                                                ? `${styles.zoneBtn} ${styles.activeZone}`
-                                                : styles.zoneBtn
-                                        }
-                                        onClick={() => setSelectedZone(zone)}
-                                    >
-                                        {zone.label} — ₦{zone.price.toLocaleString()} ({zone.estimatedDays} days)
-                                    </button>
-                                ))}
-                            </div>
-                        ) : null}
-
-                        {addressAlreadySaved && !showChangeAddress ? (
-                            <div className={styles.savedAddress}>
-                                <p className={styles.savedAddressText}>
-                                    📦 {deliveryAddress}{deliveryCity ? `, ${deliveryCity}` : ""}
-                                </p>
-                                {deliveryPhone ? (
-                                    <p className={styles.savedAddressText}>📞 {deliveryPhone}</p>
-                                ) : null}
-                                {buyerName ? (
-                                    <p className={styles.savedAddressText}>👤 {buyerName}</p>
-                                ) : null}
+                        <div className={styles.section}>
+                            <p className={styles.label}>Quantity</p>
+                            <div className={styles.quantityControl}>
+                                <button className={styles.qtyBtn} onClick={handleDecrease} disabled={quantity <= 1} aria-label="Less">
+                                    −
+                                </button>
+                                <span className={styles.qtyValue}>{quantity}</span>
                                 <button
-                                    className={styles.changeAddressBtn}
-                                    onClick={() => setShowChangeAddress(true)}
+                                    className={styles.qtyBtn}
+                                    onClick={handleIncrease}
+                                    disabled={quantity >= maxQuantity}
+                                    aria-label="More"
                                 >
-                                    Change address
+                                    +
                                 </button>
                             </div>
-                        ) : (
-                            <>
-                                <input
-                                    className={styles.deliveryInput}
-                                    type="text"
-                                    placeholder="Your name"
-                                    value={buyerName}
-                                    onChange={(e) => setBuyerName(e.target.value)}
-                                />
-                                <input
-                                    className={styles.deliveryInput}
-                                    type="text"
-                                    placeholder="Delivery address"
-                                    value={deliveryAddress}
-                                    onChange={(e) => setDeliveryAddress(e.target.value)}
-                                />
-                                <input
-                                    className={styles.deliveryInput}
-                                    type="text"
-                                    placeholder="City"
-                                    value={deliveryCity}
-                                    onChange={(e) => setDeliveryCity(e.target.value)}
-                                />
-                                <input
-                                    className={styles.deliveryInput}
-                                    type="tel"
-                                    placeholder="Phone number for delivery"
-                                    value={deliveryPhone}
-                                    onChange={(e) => setDeliveryPhone(e.target.value)}
-                                />
-                            </>
-                        )}
-                    </div>
-
-                    <div className={styles.selectorSection}>
-                        <p className={styles.selectorLabel}>Quantity</p>
-                        <div className={styles.quantityControl}>
-                            <button className={styles.qtyBtn} onClick={handleDecrease}>−</button>
-                            <span className={styles.qtyValue}>{quantity}</span>
-                            <button className={styles.qtyBtn} onClick={handleIncrease}>+</button>
                         </div>
+
+                        <div className={styles.actionBar}>
+                            {missingChoice ? <p className={styles.missingHint}>{missingChoice}</p> : null}
+
+                            <div className={styles.actionRow}>
+                                <div className={styles.totalBlock}>
+                                    <span className={styles.totalLabel}>Total</span>
+                                    <span className={styles.totalValue}>{naira(total)}</span>
+                                    {selectedZone ? (
+                                        <span className={styles.deliveryLine}>incl. {naira(deliveryFee)} delivery</span>
+                                    ) : null}
+                                </div>
+
+                                <button
+                                    className={addedToTray ? `${styles.orderBtn} ${styles.addedBtn}` : styles.orderBtn}
+                                    onClick={handleAddToOrder}
+                                    disabled={!product.inStock || addedToTray || missingChoice !== ""}
+                                >
+                                    {addedToTray ? "✓ Added" : "Add to Cart"}
+                                </button>
+                            </div>
+                        </div>
+
+                        <button className={styles.copyBtn} onClick={handleCopyLink}>
+                            {copied ? "✓ Link copied" : "Copy product link"}
+                        </button>
                     </div>
-
-                    <p className={styles.total}>
-                        Total: ₦{total.toLocaleString()}
-                        {selectedZone ? <span className={styles.deliveryLine}> (incl. ₦{deliveryFee.toLocaleString()} delivery)</span> : null}
-                    </p>
-
-                    {getMissingChoice() ? <p className={styles.missingHint}>{getMissingChoice()}</p> : null}
-<button
-    className={addedToTray ? `${styles.orderBtn} ${styles.addedBtn}` : styles.orderBtn}
-    onClick={handleAddToOrder}
-    disabled={!product.inStock || addedToTray || getMissingChoice() !== ""}
->
-    {addedToTray ? "✓ Added!" : "Add to Cart"}
-</button>
-
-                    <button className={styles.copyBtn} onClick={handleCopyLink}>
-                        {copied ? "✓ Link Copied!" : "Copy Product Link"}
-                    </button>
                 </div>
-            </div>
 
-            <div className={styles.reviewsSection}>
-                <div className={styles.reviewsHeader}>
+                <div className={styles.reviewsCard}>
                     <p className={styles.reviewsTitle}>
                         {totalReviews > 0
                             ? `★ ${averageRating.toFixed(1)} · ${totalReviews} review${totalReviews === 1 ? "" : "s"}`
                             : "No reviews yet"}
                     </p>
                     <p className={styles.reviewsNote}>Only buyers whose order was delivered and completed can leave a review.</p>
-                </div>
 
-                <div className={styles.reviewsList}>
-                    {reviews.map((review) => (
-                        <div key={review._id} className={styles.reviewItem}>
-                            <p className={styles.reviewItemStars}>
-                                {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}
-                            </p>
-                            {review.comment ? <p className={styles.reviewItemText}>{review.comment}</p> : null}
-                            <p className={styles.reviewItemMeta}>
-                                {`${review.buyerFirstName || "Buyer"} · Verified purchase · ${new Date(review.createdAt).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}`}
-                            </p>
-                            {review.replyText ? (
-                                <div className={styles.reviewReply}>
-                                    <p className={styles.reviewReplyLabel}>Reply from the seller</p>
-                                    <p className={styles.reviewItemText}>{review.replyText}</p>
+                    <div className={styles.reviewsList}>
+                        {reviews.map((review) => {
+                            const stars = Math.min(5, Math.max(0, Number(review.rating) || 0));
+
+                            return (
+                                <div key={review._id} className={styles.reviewItem}>
+                                    <p className={styles.reviewStars}>
+                                        {"★".repeat(stars)}
+                                        {"☆".repeat(5 - stars)}
+                                    </p>
+                                    {review.comment ? <p className={styles.reviewText}>{review.comment}</p> : null}
+                                    <p className={styles.reviewMeta}>
+                                        {`${review.buyerFirstName || "Buyer"} · Verified purchase · ${new Date(review.createdAt).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}`}
+                                    </p>
+                                    {review.replyText ? (
+                                        <div className={styles.reviewReply}>
+                                            <p className={styles.reviewReplyLabel}>Reply from the seller</p>
+                                            <p className={styles.reviewText}>{review.replyText}</p>
+                                        </div>
+                                    ) : null}
                                 </div>
-                            ) : null}
-                        </div>
-                    ))}
-                </div>
+                            );
+                        })}
+                    </div>
 
-                {hasMoreReviews ? (
-                    <button className={styles.reviewMoreBtn} onClick={handleMoreReviews} disabled={loadingMore}>
-                        {loadingMore ? "Loading..." : "Show more reviews"}
-                    </button>
-                ) : null}
+                    {hasMoreReviews ? (
+                        <button className={styles.reviewMoreBtn} onClick={handleMoreReviews} disabled={loadingMore}>
+                            {loadingMore ? "Loading..." : "Show more reviews"}
+                        </button>
+                    ) : null}
+                </div>
             </div>
         </div>
     );
