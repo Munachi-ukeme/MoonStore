@@ -1,8 +1,24 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { IoStar, IoStarHalf, IoStarOutline } from "react-icons/io5";
 import styles from "./ProductCard.module.css";
 
 const LOW_STOCK_AT = 5;
+
+// five small stars: full, half or empty, worked out from the average rating
+const Stars = ({ value }) => {
+    const rounded = Math.round(Number(value) * 2) / 2;
+
+    return (
+        <span className={styles.stars} aria-hidden="true">
+            {[1, 2, 3, 4, 5].map((n) => {
+                if (rounded >= n) return <IoStar key={n} />;
+                if (rounded >= n - 0.5) return <IoStarHalf key={n} />;
+                return <IoStarOutline key={n} />;
+            })}
+        </span>
+    );
+};
 
 const ProductCard = ({ product, slug }) => {
     const navigate = useNavigate();
@@ -11,7 +27,7 @@ const ProductCard = ({ product, slug }) => {
     const hasStockTracking = product.stockCount !== undefined && product.stockCount !== null;
     const showLowStockText = hasStockTracking && product.inStock && product.stockCount <= LOW_STOCK_AT;
     const firstImage = product.images && product.images[0] ? product.images[0] : "";
-    const secondImage = product.images && product.images[1] ? product.images[1] : "";
+    const reviewCount = product.totalReviews || 0;
 
     const handleClick = () => {
         if (!product.inStock) {
@@ -45,15 +61,21 @@ const ProductCard = ({ product, slug }) => {
                         <div className={styles.noImage}>No image</div>
                     )}
 
-                    {secondImage ? <img src={secondImage} alt="" className={styles.imageHover} loading="lazy" /> : null}
-
                     {!product.inStock ? <span className={styles.soldOutBadge}>Sold out</span> : null}
-                    {showLowStockText ? <span className={styles.lowStockBadge}>Only {product.stockCount} left</span> : null}
                 </div>
 
                 <div className={styles.info}>
                     <p className={styles.name}>{product.name}</p>
                     <p className={styles.price}>₦{Number(product.price).toLocaleString("en-NG")}</p>
+
+                    {reviewCount > 0 ? (
+                        <div className={styles.ratingRow}>
+                            <Stars value={product.averageRating} />
+                            <span className={styles.reviewCount}>({reviewCount})</span>
+                        </div>
+                    ) : null}
+
+                    {showLowStockText ? <p className={styles.lowStock}>Only {product.stockCount} left</p> : null}
                 </div>
             </article>
 

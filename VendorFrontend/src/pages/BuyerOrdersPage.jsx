@@ -143,7 +143,7 @@ const BuyerOrdersPage = () => {
                         }
                     }}
                 >
-                    Dashboard
+                    All Orders
                 </button>
             </div>
 

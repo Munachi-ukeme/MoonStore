@@ -1,7 +1,9 @@
+import SearchBar from "./SearchBar";
 import styles from "./Navbar.module.css";
 
-// rating is optional. When it is missing, the rating saved on the store is used
-const Navbar = ({ store, rating }) => {
+// One header for the whole store: logo and name on the left, the search bar next to it.
+// On a phone the search drops to a second row under the logo, still inside the same header.
+const Navbar = ({ store, rating, searchTerm, onSearchChange }) => {
     const count = rating && rating.count > 0 ? rating.count : store?.totalReviews || 0;
     const average = rating && rating.count > 0 ? rating.average : store?.averageRating || 0;
     const initial = (store?.businessName || "S").trim().charAt(0).toUpperCase();
@@ -18,16 +20,18 @@ const Navbar = ({ store, rating }) => {
 
                     <div className={styles.brandInfo}>
                         <h1 className={styles.businessName}>{store?.businessName}</h1>
-                        {store?.tagline ? <p className={styles.tagline}>{store.tagline}</p> : null}
+                        {count > 0 ? (
+                            <p className={styles.rating}>
+                                <span className={styles.star}>★</span> {Number(average).toFixed(1)}
+                                <span className={styles.ratingCount}> ({count})</span>
+                            </p>
+                        ) : null}
                     </div>
                 </div>
 
-                {count > 0 ? (
-                    <span className={styles.ratingBadge}>
-                        ★ {Number(average).toFixed(1)}
-                        <span className={styles.ratingCount}> ({count})</span>
-                    </span>
-                ) : null}
+                <div className={styles.searchBox}>
+                    <SearchBar value={searchTerm} onChange={onSearchChange} />
+                </div>
             </div>
         </header>
     );

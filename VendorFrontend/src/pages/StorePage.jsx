@@ -10,7 +10,6 @@ import Footer from "../buyerComponent/Footer";
 import StoreBottomNav from "../buyerComponent/StoreBottomNav";
 import EmailCapturePopup from "../buyerComponent/EmailCapturePopup";
 import OrderTray from "../buyerComponent/OrderTray";
-import SearchBar from "../buyerComponent/SearchBar";
 import styles from "./StorePage.module.css";
 
 // a saved copy of the store is reused for 3 minutes, so repeat visits open instantly
@@ -185,12 +184,8 @@ const StorePage = () => {
 
     return (
         <div className={styles.container}>
-            <Navbar store={store} rating={storeRating} />
+            <Navbar store={store} rating={storeRating} searchTerm={searchTerm} onSearchChange={handleSearchChange} />
             <HeroSection store={store} />
-
-            <div className={styles.searchRow}>
-                <SearchBar value={searchTerm} onChange={handleSearchChange} />
-            </div>
 
             <CategoryTabs
                 categories={Array.isArray(categories) ? categories : []}
