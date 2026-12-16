@@ -1,0 +1,38 @@
+/* MoonStore design tokens. Imported once in main.jsx so every page can use them */
+:root {
+  --brand: #6c47ff;
+  --brand-dark: #5a37e6;
+  --brand-soft: #f1edff;
+  --ink: #17151f;
+  --muted: #6b6880;
+  --line: #ebe8f5;
+  --bg: #f7f6fb;
+  --surface: #ffffff;
+  --danger: #dc2626;
+  --success: #16a34a;
+  --warning: #d97706;
+
+  --fs-xs: 11px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+
+  --space-1: 8px;
+  --space-2: 12px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+
+  --radius: 12px;
+  --page-w: 1120px; /* widest the shop content gets on big screens */
+  --nav-h: 64px; /* height of the sticky shop header */
+}
+
+/* the one global reset, so each component file does not need its own */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}

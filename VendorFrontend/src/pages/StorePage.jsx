@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { getStore, trackStoreVisit, getStoreReviewSummary } from "../api/api";
 import { getOrCreateSessionId, getSavedEmail, wasPopupDismissed } from "../utils/session";
@@ -7,28 +7,32 @@ import HeroSection from "../buyerComponent/HeroSection";
 import CategoryTabs from "../buyerComponent/CategoryTabs";
 import ProductGrid from "../buyerComponent/ProductGrid";
 import Footer from "../buyerComponent/Footer";
-import styles from "./StorePage.module.css";
 import StoreBottomNav from "../buyerComponent/StoreBottomNav";
 import EmailCapturePopup from "../buyerComponent/EmailCapturePopup";
 import OrderTray from "../buyerComponent/OrderTray";
 import SearchBar from "../buyerComponent/SearchBar";
+import styles from "./StorePage.module.css";
 
-// moved outside component — stable references, no recreation on render
+// a saved copy of the store is reused for 3 minutes, so repeat visits open instantly
 const CACHE_TTL = 3 * 60 * 1000;
 const getCacheKey = (slug) => `moonstore_store_${slug}`;
 
-function StorePage() {
+const SKELETON_CARDS = [1, 2, 3, 4, 5, 6];
+
+const categoryIdOf = (product) =>
+    typeof product.categoryId === "object" && product.categoryId !== null ? product.categoryId._id : product.categoryId;
+
+const StorePage = () => {
     const { slug } = useParams();
     const [store, setStore] = useState(null);
     const [products, setProducts] = useState([]);
     const [categories, setCategories] = useState([]);
-    const [filteredProducts, setFilteredProducts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [showEmailPopup, setShowEmailPopup] = useState(false);
     const [errorStatus, setErrorStatus] = useState(null);
+    const [showEmailPopup, setShowEmailPopup] = useState(false);
     const [activeCategory, setActiveCategory] = useState("all");
-const [searchTerm, setSearchTerm] = useState("");
+    const [searchTerm, setSearchTerm] = useState("");
     const [storeRating, setStoreRating] = useState({ average: 0, count: 0 });
 
     const loadStore = useCallback(async () => {
@@ -43,7 +47,6 @@ const [searchTerm, setSearchTerm] = useState("");
                     setStore(data.store);
                     setProducts(data.products);
                     setCategories(data.categories);
-                    setFilteredProducts(data.products);
                     setLoading(false);
                     return;
                 }
@@ -56,16 +59,13 @@ const [searchTerm, setSearchTerm] = useState("");
 
         if (data.error) {
             setError(data.error);
-            setErrorStatus(data.status)
+            setErrorStatus(data.status);
             setLoading(false);
             return;
         }
 
         try {
-            localStorage.setItem(getCacheKey(slug), JSON.stringify({
-                data,
-                timestamp: Date.now(),
-            }));
+            localStorage.setItem(getCacheKey(slug), JSON.stringify({ data, timestamp: Date.now() }));
         } catch {
             // ignore
         }
@@ -73,7 +73,6 @@ const [searchTerm, setSearchTerm] = useState("");
         setStore(data.store);
         setProducts(data.products);
         setCategories(data.categories);
-        setFilteredProducts(data.products);
         setLoading(false);
 
         if (data.store && data.store._id) {
@@ -89,8 +88,7 @@ const [searchTerm, setSearchTerm] = useState("");
         loadStore();
     }, [loadStore]);
 
-
-        useEffect(() => {
+    useEffect(() => {
         if (!store?._id) return;
 
         const loadRating = async () => {
@@ -103,7 +101,6 @@ const [searchTerm, setSearchTerm] = useState("");
         loadRating();
     }, [store?._id]);
 
-
     useEffect(() => {
         const alreadySaved = getSavedEmail();
         const dismissed = wasPopupDismissed();
@@ -114,115 +111,103 @@ const [searchTerm, setSearchTerm] = useState("");
         return () => clearTimeout(timer);
     }, []);
 
+    // choosing a category clears the search, and typing in the search shows every category
     const handleSelectCategory = (categoryId) => {
-    setActiveCategory(categoryId);
-    setSearchTerm("");
+        setActiveCategory(categoryId);
+        setSearchTerm("");
+    };
 
-    if (categoryId === "all") {
-        setFilteredProducts(products);
-        return;
-    }
+    const handleSearchChange = (value) => {
+        setSearchTerm(value);
+        if (value.trim() !== "") setActiveCategory("all");
+    };
 
-    const filtered = products.filter((product) => {
-        const productCategoryId = typeof product.categoryId === "object"
-            ? product.categoryId._id
-            : product.categoryId;
-        return productCategoryId === categoryId;
-    });
-    setFilteredProducts(filtered);
-};
+    // worked out from the products, the category and the search, so there is no second copy to keep in step
+    const visibleProducts = useMemo(() => {
+        const term = searchTerm.trim().toLowerCase();
 
-const handleSearchChange = (value) => {
-    setSearchTerm(value);
+        if (term) {
+            return products.filter(
+                (product) =>
+                    product.name?.toLowerCase().includes(term) || product.description?.toLowerCase().includes(term)
+            );
+        }
 
-    if (value.trim() === "") {
-        handleSelectCategory(activeCategory);
-        return;
-    }
+        if (activeCategory === "all") return products;
 
-    setActiveCategory("all");
-
-    const lowerValue = value.toLowerCase();
-    const filtered = products.filter((product) => {
-        const nameMatch = product.name?.toLowerCase().includes(lowerValue);
-        const descriptionMatch = product.description?.toLowerCase().includes(lowerValue);
-        return nameMatch || descriptionMatch;
-    });
-    setFilteredProducts(filtered);
-};
+        return products.filter((product) => categoryIdOf(product) === activeCategory);
+    }, [products, activeCategory, searchTerm]);
 
     if (loading) {
         return (
-            <div className={styles.loadingContainer}>
-                <p className={styles.loadingText}>Loading store...</p>
+            <div className={styles.skeletonPage}>
+                <div className={styles.skeletonNav} />
+                <div className={styles.skeletonContent}>
+                    <div className={styles.skeletonBanner} />
+                    <div className={styles.skeletonGrid}>
+                        {SKELETON_CARDS.map((n) => (
+                            <div key={n} className={styles.skeletonCard} />
+                        ))}
+                    </div>
+                </div>
             </div>
         );
     }
 
     if (error) {
-    if (errorStatus === 404) {
+        if (errorStatus === 404) {
+            return (
+                <div className={styles.blankState}>
+                    <p className={styles.blankTitle}>Store does not exist</p>
+                    <p className={styles.blankText}>Check the store link or contact the seller you are trying to shop from.</p>
+                </div>
+            );
+        }
+
+        if (errorStatus === 403) {
+            return (
+                <div className={styles.blankState}>
+                    <p className={styles.blankTitle}>Store temporarily unavailable</p>
+                    <p className={styles.blankText}>This store is currently paused by the seller.</p>
+                </div>
+            );
+        }
+
         return (
             <div className={styles.blankState}>
-                <p className={styles.blankTitle}>Store does not exist</p>
-                <p className={styles.blankText}>Check the store link or contact the seller you are trying to shop from.</p>
+                <p className={styles.blankTitle}>{error}</p>
+                <button className={styles.retryBtn} onClick={loadStore}>
+                    Try again
+                </button>
             </div>
         );
     }
-
-    if (errorStatus === 403) {
-        return (
-            <div className={styles.blankState}>
-                <p className={styles.blankTitle}>Store temporarily unavailable</p>
-                <p className={styles.blankText}>This store is currently paused by the seller.</p>
-            </div>
-        );
-    }
-
-    return (
-        <div className={styles.errorContainer}>
-            <p className={styles.errorTitle}>{error}</p>
-            <button className={styles.retryBtn} onClick={loadStore}>
-                Try Again
-            </button>
-        </div>
-    );
-}
 
     return (
         <div className={styles.container}>
-            <Navbar store={store} />
+            <Navbar store={store} rating={storeRating} />
             <HeroSection store={store} />
-                        {storeRating.count > 0 ? (
-                <p className={styles.storeRating}>
-                    {`★ ${storeRating.average.toFixed(1)} · ${storeRating.count} review${storeRating.count === 1 ? "" : "s"}`}
-                </p>
-            ) : null}
 
-            <SearchBar
-    value={searchTerm}
-    onChange={handleSearchChange}
-/>
+            <div className={styles.searchRow}>
+                <SearchBar value={searchTerm} onChange={handleSearchChange} />
+            </div>
 
             <CategoryTabs
-    categories={Array.isArray(categories) ? categories : []}
-    activeTab={activeCategory}
-    onSelectCategory={handleSelectCategory}
-/>
+                categories={Array.isArray(categories) ? categories : []}
+                activeTab={activeCategory}
+                onSelectCategory={handleSelectCategory}
+            />
 
-            <ProductGrid
-    products={Array.isArray(filteredProducts) ? filteredProducts : []}
-    slug={slug}
-/>
+            <main className={styles.content}>
+                <ProductGrid products={visibleProducts} slug={slug} />
+            </main>
+
             <Footer store={store} />
             <OrderTray slug={slug} />
             <StoreBottomNav sellerId={store?._id} slug={store?.slug} />
-            <EmailCapturePopup
-                show={showEmailPopup}
-                onClose={() => setShowEmailPopup(false)}
-                sellerId={store?._id}
-            />
+            <EmailCapturePopup show={showEmailPopup} onClose={() => setShowEmailPopup(false)} sellerId={store?._id} />
         </div>
     );
-}
+};
 
 export default StorePage;

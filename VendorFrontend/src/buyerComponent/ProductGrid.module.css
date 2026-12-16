@@ -1,35 +1,33 @@
-*{
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    font-family: sans-serif;
-}
-
+/* 2 columns on phones and tablets, 3 on desktop. The page around it already adds the side space */
 .grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    padding: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 
 .empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 48px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: var(--space-5) var(--space-3);
+  text-align: center;
+}
+
+.emptyTitle {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--ink);
 }
 
 .emptyText {
-    font-size: 13px;
-    color: #9ca3af;
-    text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 
-/* desktop — three columns */
-@media (min-width: 768px) {
-    .grid {
-        grid-template-columns: 1fr 1fr 1fr;
-        gap: 16px;
-        padding: 24px;
-    }
+@media (min-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
 }

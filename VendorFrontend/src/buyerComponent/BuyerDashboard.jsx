@@ -1,25 +1,56 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { IoArrowBack, IoBagHandleOutline } from "react-icons/io5";
 import { getBuyerConversations } from "../api/api";
 import { getSavedEmail } from "../utils/session";
 import styles from "./BuyerDashboard.module.css";
+
+// what the buyer sees for each stage of an order
+const STAGE_BADGES = {
+    awaiting_payment: { label: "Unpaid", tone: "amber" },
+    expired: { label: "Expired", tone: "grey" },
+    payment_held: { label: "Paid", tone: "green" },
+    shipped: { label: "Shipped", tone: "purple" },
+    delivered: { label: "Delivered", tone: "purple" },
+    released: { label: "Completed", tone: "green" },
+    disputed: { label: "Dispute", tone: "red" },
+    refunded: { label: "Refunded", tone: "grey" },
+};
+
+const TONE_CLASS = {
+    amber: styles.amber,
+    grey: styles.grey,
+    green: styles.green,
+    purple: styles.purple,
+    red: styles.red,
+};
+
+const formatDate = (value) => {
+    if (!value) return "";
+
+    return new Date(value).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
+};
 
 const BuyerDashboard = () => {
     const navigate = useNavigate();
     const [conversations, setConversations] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         const email = getSavedEmail();
 
-        // if buyer has no saved email, redirect to homepage
+        // no saved email means the buyer has nothing to show here, so send them to the homepage
         if (!email) {
             navigate("/");
             return;
         }
 
         const loadConversations = async () => {
+            setLoading(true);
+            setError("");
+
             const stored = localStorage.getItem("moonstore_session_ids");
             const storedIds = stored ? JSON.parse(stored) : [];
             const currentId = localStorage.getItem("moonstore_session_id");
@@ -42,76 +73,70 @@ const BuyerDashboard = () => {
         };
 
         loadConversations();
-    }, [navigate]);
+    }, [navigate, attempt]);
 
-      const renderBadge = (stage) => {
-        if (stage === "awaiting_payment") {
-            return <span className={`${styles.badge} ${styles.activeBadge}`}>Unpaid</span>;
-        }
-        if (stage === "expired") {
-            return <span className={`${styles.badge} ${styles.greyBadge}`}>Expired</span>;
-        }
-        if (stage === "payment_held") {
-            return <span className={`${styles.badge} ${styles.paidBadge}`}>Paid</span>;
-        }
-        if (stage === "shipped") {
-            return <span className={`${styles.badge} ${styles.newBadge}`}>Shipped</span>;
-        }
-        if (stage === "delivered") {
-            return <span className={`${styles.badge} ${styles.newBadge}`}>Delivered</span>;
-        }
-        if (stage === "released") {
-            return <span className={`${styles.badge} ${styles.paidBadge}`}>Completed</span>;
-        }
-        if (stage === "disputed") {
-            return <span className={`${styles.badge} ${styles.redBadge}`}>Dispute</span>;
-        }
-        if (stage === "refunded") {
-            return <span className={`${styles.badge} ${styles.greyBadge}`}>Refunded</span>;
-        }
-        return <span className={`${styles.badge} ${styles.newBadge}`}>New</span>;
-    };  
+    const renderBadge = (stage) => {
+        const badge = STAGE_BADGES[stage] || { label: "New", tone: "purple" };
+
+        return <span className={`${styles.badge} ${TONE_CLASS[badge.tone]}`}>{badge.label}</span>;
+    };
 
     const renderContent = () => {
         if (loading) {
-            return <p className={styles.stateText}>Loading your orders...</p>;
+            return (
+                <div className={styles.list}>
+                    {[1, 2, 3].map((n) => (
+                        <div key={n} className={styles.skeletonRow} />
+                    ))}
+                </div>
+            );
         }
 
         if (error) {
-            return <p className={styles.errorText}>{error}</p>;
+            return (
+                <div className={styles.emptyState}>
+                    <p className={styles.errorText}>{error}</p>
+                    <button className={styles.retryBtn} onClick={() => setAttempt((n) => n + 1)}>
+                        Try again
+                    </button>
+                </div>
+            );
         }
 
         if (conversations.length === 0) {
             return (
                 <div className={styles.emptyState}>
-                    <p className={styles.emptyIcon}>🛍️</p>
+                    <IoBagHandleOutline className={styles.emptyIcon} aria-hidden="true" />
                     <p className={styles.emptyTitle}>No orders yet</p>
-                    <p className={styles.emptyText}>
-                        Visit any MoonStore seller and click Order Now to start shopping.
-                    </p>
+                    <p className={styles.emptyText}>Visit any MoonStore seller and place an order to start shopping.</p>
                 </div>
             );
         }
 
         return (
             <div className={styles.list}>
-                {conversations?.map((conv) => (
+                {conversations.map((conv) => (
                     <div key={conv._id} className={styles.row}>
                         <div className={styles.rowInfo}>
                             <p className={styles.sellerName}>{conv.sellerId?.businessName}</p>
                             <p className={styles.productName}>{conv.productIds?.[0]?.name}</p>
+                            <p className={styles.meta}>
+                                {formatDate(conv.createdAt)}
+                                {conv.amount ? ` · ₦${Number(conv.amount).toLocaleString("en-NG")}` : ""}
+                            </p>
                         </div>
+
                         <div className={styles.rowRight}>
                             {renderBadge(conv.orderStage)}
                             <button
                                 className={styles.viewBtn}
                                 onClick={() =>
                                     navigate(`/${conv.sellerId?.slug}/chat/${conv._id}`, {
-                                        state: { sessionId: conv.buyerSessionId }
+                                        state: { sessionId: conv.buyerSessionId },
                                     })
                                 }
                             >
-                                View Chat
+                                Open chat
                             </button>
                         </div>
                     </div>
@@ -122,14 +147,16 @@ const BuyerDashboard = () => {
 
     return (
         <div className={styles.page}>
-            <div className={styles.header}>
-                <button className={styles.backBtn} onClick={() => navigate(-1)}>
-                    ←
-                </button>
-                <h1 className={styles.title}>My Orders</h1>
-            </div>
+            <header className={styles.header}>
+                <div className={styles.headerInner}>
+                    <button className={styles.backBtn} onClick={() => navigate(-1)} aria-label="Go back">
+                        <IoArrowBack />
+                    </button>
+                    <h1 className={styles.title}>All Orders</h1>
+                </div>
+            </header>
 
-            {renderContent()}
+            <main className={styles.content}>{renderContent()}</main>
         </div>
     );
 };

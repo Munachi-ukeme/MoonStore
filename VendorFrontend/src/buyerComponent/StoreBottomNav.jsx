@@ -1,10 +1,10 @@
-// This component sits fixed at the bottom of every StorePage.
-// It reads localStorage to determine the buyer's state and shows
-// the appropriate action, directing them to orders, email capture,
-// or the homepage login.
+// Sits fixed at the bottom of every store page.
+// It reads the saved email to decide where the buyer goes:
+// this store's orders, all their orders, or the email popup first.
 
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { IoChatbubbleEllipsesOutline, IoGridOutline } from "react-icons/io5";
 import { getSavedEmail } from "../utils/session";
 import EmailCapturePopup from "../buyerComponent/EmailCapturePopup";
 import styles from "./StoreBottomNav.module.css";
@@ -18,48 +18,40 @@ const StoreBottomNav = ({ sellerId, slug }) => {
         setSavedEmail(getSavedEmail());
     }, []);
 
+    // goes to this seller's conversation list
+    const handleMyOrdersClick = () => {
+        navigate(`/${slug}/orders`);
+    };
 
-     const handleMyOrdersClick = () => {
-       
-         // goes to this seller's conversation list
-            navigate(`/${slug}/orders`);
-        };
-
-        const handleDashboardClick = () => {
+    const handleDashboardClick = () => {
         if (savedEmail) {
             navigate("/my-orders");
             return;
         }
         setShowPopup(true);
-        };
+    };
 
-        const handlePopupClose = () => {
+    const handlePopupClose = () => {
         setShowPopup(false);
-        // re-check localStorage in case they just saved their email
+        // check again in case they just saved their email
         setSavedEmail(getSavedEmail());
     };
 
-    
-
     return (
         <>
-            <div className={styles.nav}>
+            <nav className={styles.nav} aria-label="Store navigation">
                 <button className={styles.navBtn} onClick={handleMyOrdersClick}>
-                    <span className={styles.navIcon}>💬</span>
+                    <IoChatbubbleEllipsesOutline className={styles.navIcon} aria-hidden="true" />
                     <span className={styles.navLabel}>My Orders</span>
                 </button>
 
-                 <button className={styles.navBtn} onClick={handleDashboardClick}>
-                    <span className={styles.navIcon}>📊</span>
+                <button className={styles.navBtn} onClick={handleDashboardClick}>
+                    <IoGridOutline className={styles.navIcon} aria-hidden="true" />
                     <span className={styles.navLabel}>Dashboard</span>
                 </button>
-            </div>
+            </nav>
 
-            <EmailCapturePopup
-                show={showPopup}
-                onClose={handlePopupClose}
-                sellerId={sellerId}
-            />
+            <EmailCapturePopup show={showPopup} onClose={handlePopupClose} sellerId={sellerId} />
         </>
     );
 };

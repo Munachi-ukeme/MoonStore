@@ -1,68 +1,104 @@
-*{
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    font-family: sans-serif;
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
 }
 
-.navbar {
-    background-color: #ffffff;
-    padding: 16px 16px;
-    border-bottom: 1px solid #f3f0ff;
-    position: sticky;
-    top: 0;
-    z-index: 100;
-    box-shadow: 0 1px 4px rgba(109, 40, 217, 0.05);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+.inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: min(100%, var(--page-w));
+  height: var(--nav-h);
+  margin: 0 auto;
+  padding: 0 var(--space-3);
 }
 
 .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.logo,
+.logoFallback {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 50%;
 }
 
 .logo {
-    width: 45px;
-    height: 45px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 1.5px solid #ede9fe;
-    flex-shrink: 0;
+  object-fit: cover;
+  border: 1.5px solid var(--line);
+}
+
+.logoFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--fs-lg);
+  font-weight: 700;
 }
 
 .brandInfo {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
+  min-width: 0;
 }
 
 .businessName {
-    font-size: 18px;
-    font-weight: 700;
-    color: #1e1b2e;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tagline {
-    font-size: 13px;
-    color: #7c3aed;
-    font-weight: 400;
-}
-
-.ratingRow {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ratingBadge {
-  font-size: 12px;
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--fs-sm);
   font-weight: 700;
-  color: #7c3aed;
-  background-color: #f5f3ff;
-  padding: 4px 10px;
-  border-radius: 8px;
   white-space: nowrap;
+}
+
+.ratingCount {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+@media (min-width: 768px) {
+  .businessName {
+    font-size: var(--fs-lg);
+  }
+
+  .tagline {
+    font-size: var(--fs-sm);
+  }
+
+  .logo,
+  .logoFallback {
+    width: 44px;
+    height: 44px;
+  }
 }

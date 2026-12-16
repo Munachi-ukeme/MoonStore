@@ -1,8 +1,8 @@
 import styles from "./CategoryTabs.module.css";
 
-function CategoryTabs({ categories = [], activeTab, onSelectCategory }) {
+const CategoryTabs = ({ categories = [], activeTab, onSelectCategory }) => {
     return (
-        <div className={styles.wrapper}>
+        <nav className={styles.wrapper} aria-label="Product categories">
             <div className={styles.tabs}>
                 <button
                     className={activeTab === "all" ? `${styles.tab} ${styles.activeTab}` : styles.tab}
@@ -11,7 +11,7 @@ function CategoryTabs({ categories = [], activeTab, onSelectCategory }) {
                     All
                 </button>
 
-                {categories?.map((cat) => (
+                {categories.map((cat) => (
                     <button
                         key={cat._id}
                         className={activeTab === cat._id ? `${styles.tab} ${styles.activeTab}` : styles.tab}
@@ -21,8 +21,8 @@ function CategoryTabs({ categories = [], activeTab, onSelectCategory }) {
                     </button>
                 ))}
             </div>
-        </div>
+        </nav>
     );
-}
+};
 
 export default CategoryTabs;

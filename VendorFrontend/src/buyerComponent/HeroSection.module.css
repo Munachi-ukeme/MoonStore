@@ -1,31 +1,19 @@
-*{
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    font-family: sans-serif;
-}
-
 .hero {
-    width: 100%;
-    overflow: hidden;
-    max-height: 180px;
-    margin-bottom: 15px;
+  width: min(100%, var(--page-w));
+  margin: var(--space-3) auto 0;
+  padding: 0 var(--space-3);
 }
 
 .bannerImage {
-    width: 100%;
-    height: 180px;
-    object-fit: cover;
-    display: block;
+  display: block;
+  width: 100%;
+  height: 150px;
+  border-radius: 16px;
+  object-fit: cover;
 }
 
-/* desktop — taller banner */
 @media (min-width: 768px) {
-    .hero {
-        max-height: 280px;
-    }
-
-    .bannerImage {
-        height: 280px;
-    }
+  .bannerImage {
+    height: 260px;
+  }
 }

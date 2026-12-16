@@ -1,62 +1,126 @@
-/* pages/StorePage.module.css */
-
 .container {
-    min-height: 100vh;
-    background-color: #f9f8ff;
-    display: flex;
-    flex-direction: column;
-    padding-bottom: 64px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  padding-bottom: 56px; /* room for the bottom navigation bar */
+  background: var(--bg);
 }
 
-/* loading */
-.loadingContainer {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: #f9f8ff;
+.searchRow {
+  width: min(100%, var(--page-w));
+  margin: var(--space-3) auto var(--space-1);
+  padding: 0 var(--space-3);
 }
 
-.loadingText {
-    font-size: 13px;
-    color: #9ca3af;
+.content {
+  width: min(100%, var(--page-w));
+  margin: 0 auto;
+  padding: var(--space-3);
 }
 
-/* error */
-.errorContainer {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    background-color: #f9f8ff;
-    padding: 24px;
-    text-align: center;
+/* ── loading: grey blocks in the shape of the page ── */
+.skeletonPage {
+  min-height: 100vh;
+  background: var(--bg);
 }
 
-.errorTitle {
-    font-size: 16px;
-    font-weight: 800;
-    color: #1e1b2e;
-    margin-bottom: 8px;
+.skeletonNav {
+  height: var(--nav-h);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.skeletonContent {
+  width: min(100%, var(--page-w));
+  margin: 0 auto;
+  padding: var(--space-3);
+}
+
+.skeletonBanner,
+.skeletonCard {
+  background: linear-gradient(90deg, #eeebf7 25%, #f7f5fc 50%, #eeebf7 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+  border-radius: 16px;
+}
+
+.skeletonBanner {
+  height: 150px;
+  margin-bottom: var(--space-3);
+}
+
+.skeletonGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.skeletonCard {
+  aspect-ratio: 3 / 4;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* ── store missing, paused, or failed to load ── */
+.blankState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 100vh;
+  padding: var(--space-4);
+  background: var(--bg);
+  text-align: center;
+}
+
+.blankTitle {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.blankText {
+  max-width: 340px;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--muted);
 }
 
 .retryBtn {
-  margin-top: 10px;
-  padding: 10px 20px;
-  background: #6c47ff;
-  color: #fff;
+  margin-top: var(--space-1);
+  padding: 10px 22px;
   border: none;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-family: inherit;
+  font-size: var(--fs-sm);
   font-weight: 600;
   cursor: pointer;
 }
 
-.storeRating {
-  margin: 8px 0;
-  text-align: center;
-  font-size: 13px;
-  font-weight: 600;
-  color: #6c47ff;
+.retryBtn:hover {
+  background: var(--brand-dark);
+}
+
+@media (min-width: 768px) {
+  .skeletonBanner {
+    height: 260px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .skeletonGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
 }

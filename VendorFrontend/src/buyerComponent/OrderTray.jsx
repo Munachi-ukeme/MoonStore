@@ -110,7 +110,6 @@ const OrderTray = ({ slug }) => {
 
             localStorage.removeItem(TRAY_KEY(slug));
             navigate(`/${slug}/chat/${data.conversation._id}`);
-
         } catch (error) {
             console.error("Order failed:", error);
             setOrderError("Network error. Please try again.");
@@ -128,21 +127,18 @@ const OrderTray = ({ slug }) => {
 
     return (
         <div className={styles.trayWrapper}>
-            <div className={styles.tray}>
             {!expanded ? (
-                <div className={styles.collapsed} onClick={() => setExpanded(true)}>
+                <button className={styles.collapsed} onClick={() => setExpanded(true)}>
                     <span className={styles.collapsedText}>
-                        {itemCount} {itemCount === 1 ? "item" : "items"} · ₦{total.toLocaleString()}
+                        {itemCount} {itemCount === 1 ? "item" : "items"} · ₦{total.toLocaleString("en-NG")}
                     </span>
-                    <button className={styles.orderNowBtn}>
-                        Order →
-                    </button>
-                </div>
+                    <span className={styles.orderNowBtn}>Order →</span>
+                </button>
             ) : (
                 <div className={styles.expanded}>
                     <div className={styles.expandedHeader}>
-                        <span className={styles.expandedTitle}>Your Order</span>
-                        <button className={styles.collapseBtn} onClick={() => setExpanded(false)}>
+                        <span className={styles.expandedTitle}>Your order</span>
+                        <button className={styles.collapseBtn} onClick={() => setExpanded(false)} aria-label="Close order">
                             ▼
                         </button>
                     </div>
@@ -150,28 +146,17 @@ const OrderTray = ({ slug }) => {
                     <div className={styles.itemList}>
                         {tray.items.map((item, index) => (
                             <div key={index} className={styles.item}>
-                                {item.image ? (
-                                    <img
-                                        src={item.image}
-                                        alt={item.productName}
-                                        className={styles.itemImage}
-                                    />
-                                ) : null}
+                                {item.image ? <img src={item.image} alt={item.productName} className={styles.itemImage} /> : null}
                                 <div className={styles.itemInfo}>
                                     <p className={styles.itemName}>{item.productName}</p>
-                                   <p className={styles.itemMeta}>
-    x{item.quantity}
-    {item.colors && item.colors.length > 0 ? ` · ${item.colors.join(", ")}` : ""}
-    {item.sizes && item.sizes.length > 0 ? ` · Size: ${item.sizes.join(", ")}` : ""}
-</p>
-                                   <p className={styles.itemPrice}>
-                                        ₦{(item.price * item.quantity).toLocaleString()}
+                                    <p className={styles.itemMeta}>
+                                        x{item.quantity}
+                                        {item.colors && item.colors.length > 0 ? ` · ${item.colors.join(", ")}` : ""}
+                                        {item.sizes && item.sizes.length > 0 ? ` · Size: ${item.sizes.join(", ")}` : ""}
                                     </p>
+                                    <p className={styles.itemPrice}>₦{(item.price * item.quantity).toLocaleString("en-NG")}</p>
                                 </div>
-                                <button
-                                    className={styles.removeBtn}
-                                    onClick={() => handleRemoveItem(index)}
-                                >
+                                <button className={styles.removeBtn} onClick={() => handleRemoveItem(index)} aria-label="Remove item">
                                     ✕
                                 </button>
                             </div>
@@ -183,20 +168,18 @@ const OrderTray = ({ slug }) => {
                     {tray.deliveryZone ? (
                         <div className={styles.totalRow}>
                             <span className={styles.totalLabel}>Delivery ({tray.deliveryZone.label})</span>
-                            <span className={styles.totalValue}>₦{deliveryFee.toLocaleString()}</span>
+                            <span className={styles.totalValue}>₦{deliveryFee.toLocaleString("en-NG")}</span>
                         </div>
                     ) : null}
 
                     <div className={styles.totalRow}>
                         <span className={styles.totalLabel}>Total</span>
-                        <span className={styles.totalValue}>₦{total.toLocaleString()}</span>
+                        <span className={styles.totalValue}>₦{total.toLocaleString("en-NG")}</span>
                     </div>
 
                     {!savedEmail ? (
                         <div className={styles.emailBanner}>
-                            <p className={styles.emailBannerText}>
-                                Email required — used to verify your order and payment
-                            </p>
+                            <p className={styles.emailBannerText}>Email required. It is used to verify your order and payment</p>
                             <div className={styles.emailBannerRow}>
                                 <input
                                     type="email"
@@ -205,10 +188,7 @@ const OrderTray = ({ slug }) => {
                                     value={emailInput}
                                     onChange={(e) => setEmailInput(e.target.value)}
                                 />
-                                <button
-                                    className={styles.emailBannerSaveBtn}
-                                    onClick={handleSaveEmail}
-                                >
+                                <button className={styles.emailBannerSaveBtn} onClick={handleSaveEmail}>
                                     Save
                                 </button>
                             </div>
@@ -217,21 +197,13 @@ const OrderTray = ({ slug }) => {
                         <p className={styles.emailBannerSaved}>Ordering as {savedEmail}</p>
                     )}
 
-                    {orderError ? (
-                        <p className={styles.orderError}>{orderError}</p>
-                    ) : null}
+                    {orderError ? <p className={styles.orderError}>{orderError}</p> : null}
 
-                    <button
-                        className={styles.startOrderBtn}
-                        onClick={handleStartOrder}
-                        disabled={ordering || !savedEmail}
-                    >
-                        {ordering ? "Sending order..." : "Send your Order →"}
+                    <button className={styles.startOrderBtn} onClick={handleStartOrder} disabled={ordering || !savedEmail}>
+                        {ordering ? "Sending order..." : "Send your order →"}
                     </button>
                 </div>
             )}
-        </div>
-
         </div>
     );
 };

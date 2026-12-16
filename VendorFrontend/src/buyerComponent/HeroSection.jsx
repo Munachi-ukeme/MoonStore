@@ -1,21 +1,16 @@
 import styles from "./HeroSection.module.css";
 
-function HeroSection ({store}) {
-
-    // if  no banner image uploaded yet
-    if(!store?.bannerImage) {
-        return null;        
+const HeroSection = ({ store }) => {
+    // no banner uploaded yet: show nothing
+    if (!store?.bannerImage) {
+        return null;
     }
 
-    return(
+    return (
         <div className={styles.hero}>
-            <img
-            src={store.bannerImage}
-            alt={store?.businessName}
-            className={styles.bannerImage}
-            />
+            <img src={store.bannerImage} alt={store?.businessName} className={styles.bannerImage} />
         </div>
     );
-}
+};
 
 export default HeroSection;

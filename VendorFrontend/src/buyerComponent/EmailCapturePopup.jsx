@@ -1,8 +1,7 @@
-// This component is used in TWO places:
-// 1. StorePage — appears after 5 seconds (triggered by timer)
-// 2. Inside chat — appears after first message (triggered by parent)
-// The trigger is controlled by the parent via the `show` prop.
-// This keeps the popup logic in one place — clean and reusable.
+// Used in two places:
+// 1. StorePage: appears a few seconds after the buyer lands (the page controls the timer)
+// 2. Inside the chat: appears after the first message (the chat page controls it)
+// The parent decides when to show it with the `show` prop, so the popup logic lives in one place.
 
 import { useState } from "react";
 import { saveBuyerEmail } from "../api/api";
@@ -15,24 +14,26 @@ const EmailCapturePopup = ({ show, onClose, sellerId }) => {
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
 
-     const handleSubmit = async () => {
+    const handleSubmit = async (e) => {
+        e.preventDefault();
         setError("");
+
         if (!email.trim()) {
             setError("Please enter your email");
             return;
         }
 
-         setLoading(true);
+        setLoading(true);
         const sessionId = getOrCreateSessionId();
         const result = await saveBuyerEmail(email.trim(), sessionId, sellerId);
         setLoading(false);
 
-         if (result.error) {
+        if (result.error) {
             setError(result.error);
             return;
         }
 
-        // save email locally so popup never shows again on this device
+        // saved on this device so the popup does not show again
         saveBuyerEmailLocally(email.trim());
         setSuccess(true);
 
@@ -42,53 +43,51 @@ const EmailCapturePopup = ({ show, onClose, sellerId }) => {
     };
 
     const handleDismiss = () => {
-        // markPopupDismissed uses sessionStorage — resets when tab closes
+        // sessionStorage: it comes back the next time the tab is opened
         markPopupDismissed();
         onClose();
     };
 
     if (!show) return null;
 
-
     return (
-        // overlay — the dark background behind the popup
-        // stopping propagation on the card prevents the overlay click from
-        // closing the popup when user clicks inside the card itself
+        // clicking the dark area closes it. Clicks inside the card are stopped so they do not
         <div className={styles.overlay} onClick={handleDismiss}>
-            <div className={styles.card} onClick={(e) => e.stopPropagation()}>
-                <button className={styles.closeBtn} onClick={handleDismiss}>✕</button> 
+            <div className={styles.card} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+                <button className={styles.closeBtn} onClick={handleDismiss} aria-label="Close">
+                    ✕
+                </button>
 
                 {success ? (
                     <div className={styles.successState}>
                         <p className={styles.successIcon}>✓</p>
-                        <p className={styles.successText}>Email saved! You can now track your orders from any device.</p>
+                        <p className={styles.successText}>Email saved. You can now track your orders from any device.</p>
                     </div>
                 ) : (
-                    <>
-                        <p className={styles.title}>Save your orders 📦</p>
+                    <form className={styles.form} onSubmit={handleSubmit}>
+                        <p className={styles.title}>Keep track of your orders</p>
                         <p className={styles.text}>
-                            Enter your email to access your chat history and get
-                            notified when the seller replies.
+                            Enter your email to see your chat history and get told when the seller replies.
                         </p>
+
                         <input
                             className={styles.input}
                             type="email"
-                            placeholder="your@email.com"
+                            placeholder="you@email.com"
+                            autoComplete="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                         />
+
                         {error ? <p className={styles.error}>{error}</p> : null}
-                        <button
-                            className={styles.submitBtn}
-                            onClick={handleSubmit}
-                            disabled={loading}
-                        >
-                            {loading ? "Saving..." : "Save My Email"}
+
+                        <button type="submit" className={styles.submitBtn} disabled={loading}>
+                            {loading ? "Saving..." : "Save my email"}
                         </button>
-                        <button className={styles.skipBtn} onClick={handleDismiss}>
+                        <button type="button" className={styles.skipBtn} onClick={handleDismiss}>
                             Skip for now
                         </button>
-                    </>
+                    </form>
                 )}
             </div>
         </div>

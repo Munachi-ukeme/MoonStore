@@ -1,34 +1,36 @@
-import styles from './Navbar.module.css';
+import styles from "./Navbar.module.css";
 
-function Navbar({ store }) {
-    return(
-        <div className={styles.navbar}>
-            <div className={styles.brand}>
-                {store?.logo ?(
-                    <img
-                    src={store.logo}
-                    alt={store?.businessName}
-                    className={styles.logo}
-                    />
-                ) : null}
+// rating is optional. When it is missing, the rating saved on the store is used
+const Navbar = ({ store, rating }) => {
+    const count = rating && rating.count > 0 ? rating.count : store?.totalReviews || 0;
+    const average = rating && rating.count > 0 ? rating.average : store?.averageRating || 0;
+    const initial = (store?.businessName || "S").trim().charAt(0).toUpperCase();
 
-                <div className={styles.brandInfo}>
-                    <h1 className={styles.businessName}>{store?.businessName}</h1>
-                    {store?.tagline ? (
-                        <p className={styles.tagline}>{store.tagline}</p>
-                    ) : null}
+    return (
+        <header className={styles.navbar}>
+            <div className={styles.inner}>
+                <div className={styles.brand}>
+                    {store?.logo ? (
+                        <img src={store.logo} alt={store?.businessName} className={styles.logo} />
+                    ) : (
+                        <span className={styles.logoFallback}>{initial}</span>
+                    )}
+
+                    <div className={styles.brandInfo}>
+                        <h1 className={styles.businessName}>{store?.businessName}</h1>
+                        {store?.tagline ? <p className={styles.tagline}>{store.tagline}</p> : null}
+                    </div>
                 </div>
-            </div>
 
-            {store?.totalReviews > 0 ? (
-                <div className={styles.ratingRow}>
+                {count > 0 ? (
                     <span className={styles.ratingBadge}>
-                        ★ {store.averageRating.toFixed(1)}
+                        ★ {Number(average).toFixed(1)}
+                        <span className={styles.ratingCount}> ({count})</span>
                     </span>
-                </div>
-            ) : null}
-        </div>
+                ) : null}
+            </div>
+        </header>
     );
-}
+};
 
 export default Navbar;
