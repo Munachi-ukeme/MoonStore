@@ -11,7 +11,6 @@ const {
 const rateLimit = require("express-rate-limit")
 const { body } = require("express-validator")
 
-// login: only failed attempts count, so sellers sharing one mobile-network IP are not locked out together
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,

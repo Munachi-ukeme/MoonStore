@@ -1,7 +1,6 @@
-// this is a blueprint that tells MongoDB exactly what a seller's data should look like before saving it.
+
 const mongoose = require("mongoose")
 
-// one delivery zone a seller offers, e.g. "Within Lagos" / 2000 / 2 days
 const deliveryOptionSchema = new mongoose.Schema(
     {
         label: {
@@ -66,7 +65,7 @@ const sellerSchema = new mongoose.Schema(
 
         howHeardAboutUs: {
             type: String,
-            enum: ["Facebook", "Threads", "Google Search", "Referred by a friend", "Instagram", "Other"],
+            enum: ["Facebook", "Threads", "Google Search", "Referred by a friend", "Instagram", "Ads", "Other"],
             required: true,
         },
 
