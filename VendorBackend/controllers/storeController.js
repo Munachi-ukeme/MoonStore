@@ -143,6 +143,7 @@ const updateSettings = async (req, res) => {
       seller.bankDetails.bankName = req.body.bankName
     }
 
+    const startedAt = Date.now()
     if (req.files && req.files.logo && req.files.logo.length > 0) {
       const logoResult = await cloudinary.uploader.upload(
         req.files.logo[0].path,
@@ -168,6 +169,7 @@ const updateSettings = async (req, res) => {
     }
 
     await seller.save()
+    console.log(`settings saved, uploads took ${Date.now() - startedAt}ms`)
 
     res.json({
       message: "Store settings updated successfully",
@@ -182,8 +184,9 @@ const updateSettings = async (req, res) => {
         bankDetails: seller.bankDetails,
       },
     })
-  } catch (error) {
-    res.status(500).json({ message: error.message })
+    } catch (error) {
+    console.error("updateSettings failed:", error.name, error.http_code || "", error.message)
+    res.status(500).json({ message: "Could not update settings. Please try again." })
   }
 }
 
