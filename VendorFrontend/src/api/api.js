@@ -69,20 +69,38 @@ const fetchWithTimeout = async (url, options = {}, timeout = 30000) => {
 };
 
 // ================= AUTH =================
-export const registerSeller = async (data) => {
+
+export const getVerificationStatus = async () => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/auth/register`, {
-      method: "POST",
-      body: JSON.stringify(data),
+    const res = await fetchWithTimeout(`${BASE_URL}/verification/status`, {
+      headers: getAuthHeaders(),
     });
-    const json = await res.json();
-    if (!res.ok) return { error: json.message || json.error || "Registration failed" };
+    const json = await res.json().catch(() => null);
+
+    if (!json) return { error: "The server did not answer properly. Please try again in a moment." };
+    if (!res.ok) return { error: json.message || json.error || "Could not load your setup steps" };
     return json;
   } catch (err) {
-    return { error: err.message || "Something went wrong. Please try again." };
+    return { error: err.message || "Could not load your setup steps" };
   }
 };
 
+export const startVerification = async (payload) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/verification/start`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+
+    if (!json) return { error: "The server did not answer properly. Please try again in a moment." };
+    if (!res.ok) return { error: json.message || json.error || "Verification failed. Please try again." };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Verification failed. Please try again." };
+  }
+};
 export const loginSeller = async (email, password) => {
   try {
     const res = await fetchWithTimeout(`${BASE_URL}/auth/login`, {
@@ -111,14 +129,17 @@ export const requestSignupConfirmation = async (payload) => {
   }
 };
 
-export const verifySignupToken = async (token) => {
+export const confirmSignup = async (token) => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/auth/verify-signup-token?token=${encodeURIComponent(token)}`);
+    const res = await fetchWithTimeout(`${BASE_URL}/auth/confirm-signup`, {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
     const json = await res.json();
     if (!res.ok) return { error: json.message || "This link is invalid or has expired." };
     return json;
   } catch (err) {
-    return { error: err.message || "Could not verify this link." };
+    return { error: err.message || "Could not confirm your email. Please try again." };
   }
 };
 

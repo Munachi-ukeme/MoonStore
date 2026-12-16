@@ -1,186 +1,125 @@
-import { useState, useEffect } from "react";
+
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { registerSeller, getBanks, verifyAccount, requestSignupConfirmation, verifySignupToken } from "../api/api";
+import { requestSignupConfirmation, confirmSignup } from "../api/api";
 import styles from "./SignupPage.module.css";
+
+const HELP_LINK = "https://wa.me/2349126664419?text=Hi%20MoonStore%2C%20I%20need%20help%20with%20signup";
+const RESEND_SECONDS = 60;
+
+const HEARD_OPTIONS = [
+    "Facebook",
+    "Threads",
+    "Google Search",
+    "Referred by a friend",
+    "Ads",
+    "Instagram",
+    "Other",
+];
+
+// 08012345678, +234 801 234 5678 and 2348012345678 all become 2348012345678
+const normalizeWhatsapp = (raw) => {
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length === 11 && digits.startsWith("0")) {
+        return `234${digits.slice(1)}`;
+    }
+    return digits;
+};
 
 const SignupPage = () => {
     const navigate = useNavigate();
     const { login } = useAuth();
     const [searchParams] = useSearchParams();
     const tokenFromUrl = searchParams.get("token");
+    const startedRef = useRef(false);
 
-    const [step, setStep] = useState(1);
-    const [checkingToken, setCheckingToken] = useState(!!tokenFromUrl);
+    const [confirming, setConfirming] = useState(!!tokenFromUrl);
     const [tokenError, setTokenError] = useState("");
-    const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
 
-    const [banks, setBanks] = useState([]);
-    const [banksLoading, setBanksLoading] = useState(false);
-    const [resolving, setResolving] = useState(false);
-    const [resolvedName, setResolvedName] = useState("");
-    const [bankError, setBankError] = useState("");
+    const [sent, setSent] = useState(false);
+    const [cooldown, setCooldown] = useState(0);
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
 
-    const [formDetails, setFormDetails] = useState({
+    const [form, setForm] = useState({
         businessName: "",
         email: "",
         password: "",
         whatsappNumber: "",
         howHeardAboutUs: "",
         howHeardAboutUsOther: "",
-        accountNumber: "",
-        bankCode: "",
-        bankName: "",
-        identifier: "",
-        dateOfBirth: "",
     });
 
-    const [consentChecked, setConsentChecked] = useState(false);
-
-    // holds the verified, hashed step 1 data once the email link is confirmed
-    const [confirmedData, setConfirmedData] = useState(null);
-
-    // if a signup token is in the URL, verify it on load and jump straight to step 2
+    // the emailed link was opened: create the store account and go to the dashboard
     useEffect(() => {
-        if (!tokenFromUrl) return;
+        if (!tokenFromUrl || startedRef.current) return;
+        startedRef.current = true;
 
-        const verify = async () => {
-            setCheckingToken(true);
-            const result = await verifySignupToken(tokenFromUrl);
-            setCheckingToken(false);
+        const confirm = async () => {
+            const result = await confirmSignup(tokenFromUrl);
 
             if (result.error) {
                 setTokenError(result.error);
+                setConfirming(false);
                 return;
             }
 
-            setConfirmedData(result);
-            setFormDetails((prev) => ({
-                ...prev,
-                businessName: result.businessName,
-                email: result.email,
-                whatsappNumber: result.whatsappNumber,
-                howHeardAboutUs: result.howHeardAboutUs || "",
-                howHeardAboutUsOther: result.howHeardAboutUsOther || "",
-            }));
-            setStep(2);
+            login(result.token, result.seller);
+            navigate("/dashboard", { state: { justSignedUp: true }, replace: true });
         };
 
-        verify();
-    }, [tokenFromUrl]);
-    
+        confirm();
+    }, [tokenFromUrl, login, navigate]);
 
-    // fetch bank list on mount
+    // counts down the "send again" wait
     useEffect(() => {
-        const loadBanks = async () => {
-            setBanksLoading(true);
-            const result = await getBanks();
-            if (!result.error && result.banks) {
-                const uniqueBanks = result.banks.filter(
-                    (bank, index, self) => self.findIndex(b => b.code === bank.code) === index
-                );
-                setBanks(uniqueBanks);
-            }
-            setBanksLoading(false);
-        };
-        loadBanks();
-    }, []);
+        if (cooldown <= 0) return;
+        const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+        return () => clearTimeout(timer);
+    }, [cooldown]);
 
-    // auto-resolve account name when account number is 10 digits and bank is selected
-    useEffect(() => {
-        const { accountNumber, bankCode } = formDetails;
-        if (accountNumber.length === 10 && bankCode) {
-            const resolve = async () => {
-                setResolving(true);
-                setBankError("");
-                setResolvedName("");
-                const result = await verifyAccount(accountNumber, bankCode);
-                if (result.error) {
-                    setBankError("Account not found. Check the number and selected bank.");
-                } else {
-                    setResolvedName(result.accountName);
-                }
-                setResolving(false);
-            };
-            resolve();
-        } else {
-            setResolvedName("");
-            setBankError("");
-        }
-    }, [formDetails.accountNumber, formDetails.bankCode]);
-
-      const handleChange = (e) => {
-        let { name, value } = e.target;
-        if (name === "whatsappNumber") {
-            value = value.replace(/\+/g, "");
-        }
-        if (name === "identifier") {
-            value = value.replace(/\D/g, "").slice(0, 11);
-        }
-        setFormDetails((prev) => ({ ...prev, [name]: value }));
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+        setForm((prev) => ({ ...prev, [name]: value }));
     };
 
-    const handleBankChange = (e) => {
-        const selected = banks.find((b) => b.code === e.target.value);
-        if (selected) {
-            setFormDetails((prev) => ({
-                ...prev,
-                bankCode: selected.code,
-                bankName: selected.name,
-            }));
-        } else {
-            setFormDetails((prev) => ({ ...prev, bankCode: "", bankName: "" }));
-        }
-    };
+    const validate = () => {
+        const name = form.businessName.trim();
+        if (name.length < 2) return "Enter your business name";
+        if (name.length > 60) return "Business name is too long (60 characters max)";
+        if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return "Enter a valid email address";
+        if (form.password.length < 8) return "Password must be at least 8 characters";
+        if (form.password.length > 72) return "Password is too long (72 characters max)";
 
-   const validateStep1 = () => {
-        if (!formDetails.businessName.trim()) return "Business name is required";
-        if (!formDetails.email.trim()) return "Email is required";
-        if (!formDetails.password || formDetails.password.length < 6) return "Password must be at least 6 characters";
-        if (!formDetails.whatsappNumber.trim()) return "WhatsApp number is required";
-        if (formDetails.whatsappNumber.length !== 13) {
-            return "WhatsApp number must be exactly 13 digits";
-        }
-        if (!formDetails.whatsappNumber.startsWith("234")) {
-            return "MoonStore is currently only available to sellers in Nigeria.";
-        }
-        if (!formDetails.howHeardAboutUs) return "Please tell us how you heard about MoonStore";
-        if (formDetails.howHeardAboutUs === "Other" && !formDetails.howHeardAboutUsOther.trim()) {
+        const whatsapp = normalizeWhatsapp(form.whatsappNumber);
+        if (whatsapp.length !== 13) return "Enter a valid WhatsApp number, e.g. 08012345678";
+        if (!whatsapp.startsWith("234")) return "MoonStore is currently only available to sellers in Nigeria.";
+
+        if (!form.howHeardAboutUs) return "Please tell us how you heard about MoonStore";
+        if (form.howHeardAboutUs === "Other" && !form.howHeardAboutUsOther.trim()) {
             return "Please tell us where you heard about MoonStore";
-    }
-};
-
-       const validateStep2 = () => {
-        if (!/^\d{11}$/.test(formDetails.identifier)) return "Enter your 11-digit NIN";
-        if (!formDetails.dateOfBirth) return "Enter your date of birth";
-        if (new Date(formDetails.dateOfBirth) > new Date()) return "Enter a valid date of birth";
-        if (!consentChecked) return "Please agree to identity verification to continue";
-        if (!formDetails.bankCode) return "Please select a bank";
-        if (!formDetails.accountNumber || formDetails.accountNumber.length !== 10) return "Enter a valid 10-digit account number";
-        if (!resolvedName) return "Account name could not be resolved. Check your details.";
-        return null;
+        }
+        return "";
     };
 
-    // step 1 "Continue" now requests an email confirmation instead of moving straight to step 2
-    const handleNextStep = async () => {
+    const sendEmail = async () => {
         setError("");
-        const err = validateStep1();
-        if (err) {
-            setError(err);
+        const problem = validate();
+        if (problem) {
+            setError(problem);
             return;
         }
 
         setLoading(true);
         const result = await requestSignupConfirmation({
-            businessName: formDetails.businessName.trim(),
-            email: formDetails.email.trim(),
-            password: formDetails.password,
-            whatsappNumber: formDetails.whatsappNumber.trim(),
-            howHeardAboutUs: formDetails.howHeardAboutUs,
-            howHeardAboutUsOther: formDetails.howHeardAboutUs === "Other" ? formDetails.howHeardAboutUsOther.trim() : "",
+            businessName: form.businessName.trim(),
+            email: form.email.trim(),
+            password: form.password,
+            whatsappNumber: normalizeWhatsapp(form.whatsappNumber),
+            howHeardAboutUs: form.howHeardAboutUs,
+            howHeardAboutUsOther: form.howHeardAboutUs === "Other" ? form.howHeardAboutUsOther.trim() : "",
         });
         setLoading(false);
 
@@ -189,295 +128,33 @@ const SignupPage = () => {
             return;
         }
 
-        setAwaitingConfirmation(true);
+        setSent(true);
+        setCooldown(RESEND_SECONDS);
     };
 
-        const handleSubmit = async () => {
-        setError("");
-
-        if (!confirmedData) {
-            setError("Your session expired. Please start signup again.");
-            setTimeout(() => navigate("/register"), 2000);
-            return;
-        }
-
-        const err = validateStep2();
-        if (err) {
-            setError(err);
-            return;
-        }
-
-        setLoading(true);
-
-        const payload = {
-            signupToken: tokenFromUrl,
-            businessName: confirmedData.businessName,
-            email: confirmedData.email,
-            hashedPassword: confirmedData.hashedPassword,
-            whatsappNumber: confirmedData.whatsappNumber,
-            howHeardAboutUs: confirmedData.howHeardAboutUs,
-            howHeardAboutUsOther: confirmedData.howHeardAboutUsOther || "",
-            identifier: formDetails.identifier,
-            dateOfBirth: formDetails.dateOfBirth,
-            consent: true,
-            bankDetails: {
-                accountNumber: formDetails.accountNumber,
-                bankCode: formDetails.bankCode,
-                bankName: formDetails.bankName,
-                accountName: resolvedName,
-            },
-        };
-
-        const result = await registerSeller(payload);
-
-        if (result.error) {
-            setError(result.error);
-            setLoading(false);
-            return;
-        }
-
-        login(result.token, result.seller);
-        setLoading(false);
-        navigate("/dashboard", { state: { justSignedUp: true } });
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        sendEmail();
     };
 
-    const renderStep1 = () => {
-        if (awaitingConfirmation) {
-            return (
-                <div className={styles.formSection}>
-                    <p className={styles.sectionTitle}>Check your email</p>
-                    <p className={styles.sectionHint}>
-                        We sent a confirmation link to <strong>{formDetails.email}</strong>. Click it
-                        to continue setting up your store. The link expires in 30 minutes.
-                    </p>
-                </div>
-            );
-        }
-
-        return (
-            <div className={styles.formSection}>
-                <p className={styles.sectionTitle}>Business Details</p>
-
-                <div className={styles.field}>
-                    <label className={styles.label}>Business Name</label>
-                    <input
-                        className={styles.input}
-                        type="text"
-                        name="businessName"
-                        placeholder="e.g. Chinwe Fashion"
-                        value={formDetails.businessName}
-                        onChange={handleChange}
-                    />
-                </div>
-
-                <div className={styles.field}>
-                    <label className={styles.label}>Email Address</label>
-                    <input
-                        className={styles.input}
-                        type="email"
-                        name="email"
-                        placeholder="you@example.com"
-                        value={formDetails.email}
-                        onChange={handleChange}
-                    />
-                </div>
-
-                <div className={styles.field}>
-                    <label className={styles.label}>Password</label>
-                    <div className={styles.passwordWrapper}>
-                        <input
-                            className={styles.input}
-                            type={showPassword ? "text" : "password"}
-                            name="password"
-                            placeholder="Minimum 6 characters"
-                            value={formDetails.password}
-                            onChange={handleChange}
-                        />
-                        <button
-                            className={styles.eyeBtn}
-                            onClick={() => setShowPassword((prev) => !prev)}
-                            type="button"
-                        >
-                            {showPassword ? "Hide" : "Show"}
-                        </button>
-                    </div>
-                </div>
-
-                <div className={styles.field}>
-                    <label className={styles.label}>WhatsApp Number</label>
-                    <input
-                        className={styles.input}
-                        type="tel"
-                        name="whatsappNumber"
-                        placeholder="e.g. 2348012345678"
-                        value={formDetails.whatsappNumber}
-                        onChange={handleChange}
-                    />
-                    <p className={styles.hint}>Include country code. No + sign. e.g. 2348012345678</p>
-                </div>
-
-                <div className={styles.field}>
-                    <label className={styles.label}>How did you hear about us?</label>
-                    <select
-                        className={styles.input}
-                        name="howHeardAboutUs"
-                        value={formDetails.howHeardAboutUs}
-                        onChange={handleChange}
-                    >
-                        <option value="">-- Select an option --</option>
-                        <option value="Facebook">Facebook</option>
-                        <option value="Threads">Threads</option>
-                        <option value="Google Search">Google Search</option>
-                        <option value="Referred by a friend">Referred by a friend</option>
-                        <option value="Instagram">Ads</option>
-                        <option value="Instagram">Instagram</option>
-                        <option value="Other">Other</option>
-                    </select>
-
-                    {formDetails.howHeardAboutUs === "Other" ? (
-                        <input
-                            className={styles.input}
-                            style={{ marginTop: "8px" }}
-                            type="text"
-                            name="howHeardAboutUsOther"
-                            placeholder="Please tell us where"
-                            value={formDetails.howHeardAboutUsOther}
-                            onChange={handleChange}
-                        />
-                    ) : null}
-                </div>
-
-                {error ? <p className={styles.error}>{error}</p> : null}
-
-                <button className={styles.primaryBtn} onClick={handleNextStep} disabled={loading}>
-                    {loading ? "Sending confirmation..." : "Continue"}
-                </button>
-            </div>
-        );
+    const startAgain = () => {
+        setTokenError("");
+        navigate("/register");
     };
 
-       const renderStep2 = () => {
-        return (
-            <div className={styles.formSection}>
-                <p className={styles.sectionTitle}>Verify Your Identity</p>
+    const helpLink = (
+        <a className={styles.helpLink} href={HELP_LINK} target="_blank" rel="noopener noreferrer">
+            Stuck? Chat with us on WhatsApp
+        </a>
+    );
 
-                <div className={styles.infoBox}>
-                    🔒 Buyers' payments are not held by MoonStore. They are held safely until delivery by Rubies Microfinance Bank, a bank licensed by the Central Bank of Nigeria, through our payment partner EscrowPay. EscrowPay verifies every seller's identity once before they can receive payments. Enter your NIN and date of birth exactly as they appear on your NIN record. Your NIN is sent securely to EscrowPay for verification and is never stored by MoonStore.
-                </div>
-
-                <div className={styles.field}>
-                    <label className={styles.label}>NIN</label>
-                    <input
-                        className={styles.input}
-                        type="text"
-                        inputMode="numeric"
-                        name="identifier"
-                        placeholder="11-digit NIN"
-                        maxLength={11}
-                        value={formDetails.identifier}
-                        onChange={handleChange}
-                    />
-                </div>
-
-                <div className={styles.field}>
-                    <label className={styles.label}>Date of Birth</label>
-                    <input
-                        className={styles.input}
-                        type="date"
-                        name="dateOfBirth"
-                        max={new Date().toISOString().split("T")[0]}
-                        value={formDetails.dateOfBirth}
-                        onChange={handleChange}
-                    />
-                </div>
-
-                <label className={styles.consentRow}>
-                    <input
-                        type="checkbox"
-                        checked={consentChecked}
-                        onChange={(e) => setConsentChecked(e.target.checked)}
-                    />
-                    <span>I agree that EscrowPay, a third party, verifies my identity, and that my payment is held by a licensed bank.</span>
-                </label>
-
-                <p className={styles.sectionTitle}>Bank Details</p>
-
-                <div className={styles.warningBox}>
-                    ⚠️ Double-check this is the correct bank account before continuing.
-                    This is where your sales money will be sent. MoonStore cannot
-                    recover funds sent to the wrong account.
-                </div>
-
-                <div className={styles.infoBox}>
-                    💡 Payments are held safely by Rubies Microfinance Bank (CBN-licensed) until the buyer confirms delivery or
-                    the delivery window ends, then released to you.
-                </div>
-
-                <div className={styles.field}>
-                    <p className={styles.hint}>
-  Use a bank account in your own name, exactly as it appears on your NIN. Business or someone else's accounts will be rejected.
-</p>
-                    <label className={styles.label}>Select Bank</label>
-                    {banksLoading ? (
-                        <p className={styles.hint}>Loading banks...</p>
-                    ) : (
-                        <select
-                            className={styles.input}
-                            value={formDetails.bankCode}
-                            onChange={handleBankChange}
-                        >
-                            <option value="">-- Select your bank --</option>
-                            {banks.map((bank) => (
-                                <option key={bank.code} value={bank.code}>
-                                    {bank.name}
-                                </option>
-                            ))}
-                        </select>
-                    )}
-                </div>
-
-                <div className={styles.field}>
-                    
-                    <label className={styles.label}>Account Number</label>
-                    
-                    <input
-                        className={styles.input}
-                        type="text"
-                        name="accountNumber"
-                        placeholder="10-digit account number"
-                        maxLength={10}
-                        value={formDetails.accountNumber}
-                        onChange={handleChange}
-                    />
-                    {resolving ? (
-                        <p className={styles.hint}>Verifying account...</p>
-                    ) : null}
-                    {resolvedName && !resolving ? (
-                        <p className={styles.resolvedName}>✓ {resolvedName}</p>
-                    ) : null}
-                    {bankError && !resolving ? (
-                        <p className={styles.error}>{bankError}</p>
-                    ) : null}
-                </div>
-
-                {error ? <p className={styles.error}>{error}</p> : null}
-
-                <button
-                    className={styles.primaryBtn}
-                    onClick={handleSubmit}
-                    disabled={loading}
-                >
-                    {loading ? "Verifying and creating your store..." : "Verify & Create My Store"}
-                </button>
-            </div>
-        );
-    };
-
-    if (checkingToken) {
+    if (confirming) {
         return (
             <div className={styles.page}>
                 <div className={styles.card}>
-                    <p className={styles.sectionHint}>Confirming your email...</p>
+                    <h1 className={styles.brand}>MoonStore</h1>
+                    <p className={styles.message}>Confirming your email and opening your store...</p>
+                    {helpLink}
                 </div>
             </div>
         );
@@ -487,10 +164,44 @@ const SignupPage = () => {
         return (
             <div className={styles.page}>
                 <div className={styles.card}>
+                    <h1 className={styles.brand}>MoonStore</h1>
                     <p className={styles.error}>{tokenError}</p>
-                    <button className={styles.primaryBtn} onClick={() => navigate("/register")}>
+                    <button className={styles.primaryBtn} onClick={() => navigate("/login")}>
+                        Log In
+                    </button>
+                    <button className={styles.secondaryBtn} onClick={startAgain}>
                         Start Signup Again
                     </button>
+                    {helpLink}
+                </div>
+            </div>
+        );
+    }
+
+    if (sent) {
+        return (
+            <div className={styles.page}>
+                <div className={styles.card}>
+                    <h1 className={styles.brand}>MoonStore</h1>
+                    <h2 className={styles.title}>Check your email</h2>
+                    <p className={styles.message}>
+                        We sent a link to <strong>{form.email.trim()}</strong>. Click it to open your
+                        store. The link works for 30 minutes. If you can't see it, check your spam folder.
+                    </p>
+
+                    {error ? <p className={styles.error}>{error}</p> : null}
+
+                    <button
+                        className={styles.secondaryBtn}
+                        onClick={sendEmail}
+                        disabled={loading || cooldown > 0}
+                    >
+                        {cooldown > 0 ? `Send again in ${cooldown}s` : loading ? "Sending..." : "Send the email again"}
+                    </button>
+                    <button className={styles.linkBtn} onClick={() => setSent(false)}>
+                        Wrong email? Go back
+                    </button>
+                    {helpLink}
                 </div>
             </div>
         );
@@ -499,44 +210,131 @@ const SignupPage = () => {
     return (
         <div className={styles.page}>
             <div className={styles.card}>
-                <div className={styles.header}>
-                    <h1 className={styles.brand}> MoonStore</h1>
-                    <p className={styles.subtitle}>Create your store</p>
-                </div>
+                <h1 className={styles.brand}>MoonStore</h1>
+                <h2 className={styles.title}>Create your store</h2>
+                <p className={styles.message}>
+                    It's free to start. Set up your store and add your products first. You verify your
+                    identity and bank account later, before your store opens to buyers.
+                </p>
 
-                <div className={styles.steps}>
-                    <div className={step >= 1 ? `${styles.step} ${styles.activeStep}` : styles.step}>
-                        1
+                <form className={styles.form} onSubmit={handleSubmit} noValidate>
+                    <div className={styles.field}>
+                        <label className={styles.label} htmlFor="businessName">Business name</label>
+                        <input
+                            id="businessName"
+                            className={styles.input}
+                            type="text"
+                            name="businessName"
+                            placeholder="e.g. Chinwe Fashion"
+                            maxLength={60}
+                            autoComplete="organization"
+                            value={form.businessName}
+                            onChange={handleChange}
+                        />
                     </div>
-                    <div className={styles.stepLine} />
-                    <div className={step >= 2 ? `${styles.step} ${styles.activeStep}` : styles.step}>
-                        2
+
+                    <div className={styles.field}>
+                        <label className={styles.label} htmlFor="email">Email address</label>
+                        <input
+                            id="email"
+                            className={styles.input}
+                            type="email"
+                            name="email"
+                            placeholder="you@example.com"
+                            maxLength={254}
+                            autoComplete="email"
+                            value={form.email}
+                            onChange={handleChange}
+                        />
                     </div>
-                </div>
 
-                {step === 1 ? renderStep1() : renderStep2()}
-
-                {step === 1 && !awaitingConfirmation ? (
-                    <>
-                        <p className={styles.loginLink}>
-                            Already have an account?{" "}
-                            <button className={styles.linkBtn} onClick={() => navigate("/login")}>
-                                Log in
+                    <div className={styles.field}>
+                        <label className={styles.label} htmlFor="password">Password</label>
+                        <div className={styles.passwordWrapper}>
+                            <input
+                                id="password"
+                                className={styles.input}
+                                type={showPassword ? "text" : "password"}
+                                name="password"
+                                placeholder="At least 8 characters"
+                                maxLength={72}
+                                autoComplete="new-password"
+                                value={form.password}
+                                onChange={handleChange}
+                            />
+                            <button
+                                className={styles.eyeBtn}
+                                onClick={() => setShowPassword((prev) => !prev)}
+                                type="button"
+                            >
+                                {showPassword ? "Hide" : "Show"}
                             </button>
-                        </p>
+                        </div>
+                    </div>
 
-                        <p className={styles.buyerLink}>
-                            I'm a buyer{" "}
-                            <button className={styles.linkBtn} onClick={() => navigate("/")}>
-                                Login
-                            </button>
-                        </p>
-                    </>
-                ) : null}
+                    <div className={styles.field}>
+                        <label className={styles.label} htmlFor="whatsappNumber">WhatsApp number</label>
+                        <input
+                            id="whatsappNumber"
+                            className={styles.input}
+                            type="tel"
+                            name="whatsappNumber"
+                            placeholder="08012345678"
+                            maxLength={17}
+                            autoComplete="tel"
+                            value={form.whatsappNumber}
+                            onChange={handleChange}
+                        />
+                        <p className={styles.hint}>Buyers and our team will reach you on this number.</p>
+                    </div>
+
+                    <div className={styles.field}>
+                        <label className={styles.label} htmlFor="howHeardAboutUs">How did you hear about us?</label>
+                        <select
+                            id="howHeardAboutUs"
+                            className={styles.input}
+                            name="howHeardAboutUs"
+                            value={form.howHeardAboutUs}
+                            onChange={handleChange}
+                        >
+                            <option value="">Select an option</option>
+                            {HEARD_OPTIONS.map((option) => (
+                                <option key={option} value={option}>{option}</option>
+                            ))}
+                        </select>
+
+                        {form.howHeardAboutUs === "Other" ? (
+                            <input
+                                className={`${styles.input} ${styles.otherInput}`}
+                                type="text"
+                                name="howHeardAboutUsOther"
+                                placeholder="Please tell us where"
+                                maxLength={100}
+                                value={form.howHeardAboutUsOther}
+                                onChange={handleChange}
+                            />
+                        ) : null}
+                    </div>
+
+                    {error ? <p className={styles.error}>{error}</p> : null}
+
+                    <button className={styles.primaryBtn} type="submit" disabled={loading}>
+                        {loading ? "Sending email..." : "Continue"}
+                    </button>
+                </form>
+
+                <p className={styles.footerText}>
+                    Already have an account?{" "}
+                    <button className={styles.linkBtn} onClick={() => navigate("/login")}>Log in</button>
+                </p>
+                <p className={styles.footerText}>
+                    I'm a buyer{" "}
+                    <button className={styles.linkBtn} onClick={() => navigate("/")}>Login</button>
+                </p>
+                {helpLink}
             </div>
         </div>
     );
 };
-
 
 export default SignupPage;

@@ -161,6 +161,10 @@ const sellerSchema = new mongoose.Schema(
             default: false,
         },
 
+        verifyAttempts: { type: Number, default: 0 },
+        
+        verifyAttemptsDate: { type: String, default: "" },
+
         cancellations: {
             type: Number,
             default: 0,

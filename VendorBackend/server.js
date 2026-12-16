@@ -1,4 +1,3 @@
-// This is the app's entry point. It starts the server, connects the database, and handles all routes.
 
 require("dotenv").config();
 
@@ -89,6 +88,7 @@ app.use("/api/analytics", analyticsRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/banks", bankRoutes);
 app.use("/api/webhooks", webhookRoutes);
+app.use("/api/verification", verificationRoutes)
 app.use("/", sitemapRoute);
 
 // Test route

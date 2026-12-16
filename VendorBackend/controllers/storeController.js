@@ -3,33 +3,31 @@ const Product = require("../models/Product")
 const Category = require("../models/Category")
 const Review = require("../models/OrderReview")
 const { cloudinary } = require("../config/cloudinary")
+ const { isStoreOpen, isOwnerPreview } = require("../utils/storeStatus")
 
-// -----------------------------------
-// GET FULL STORE BY SLUG
-// GET /api/store/:slug (public - no auth needed)
-// -----------------------------------
+const NOT_OPEN = { message: "This store is not open yet. Please check back soon.", code: "STORE_NOT_OPEN" }
+
 const getStore = async (req, res) => {
   try {
-    const seller = await Seller.findOne({ slug: req.params.slug }).select(
-      "-password"
-    )
+    const seller = await Seller.findOne({ slug: req.params.slug }).select("-password")
 
     if (!seller) {
       return res.status(404).json({ message: "Store not found" })
     }
 
     if (!seller.isActive) {
-      return res.status(403).json({
-        message: "This store is currently inactive",
-      })
+      return res.status(403).json({ message: "This store is currently inactive" })
+    }
+
+    // buyers see a store only after the seller is verified; the owner can preview it
+    const open = isStoreOpen(seller)
+    if (!open && !isOwnerPreview(req, seller)) {
+      return res.status(403).json(NOT_OPEN)
     }
 
     const categories = await Category.find({ sellerId: seller._id })
 
-    const products = await Product.find({ sellerId: seller._id }).populate(
-      "categoryId",
-      "name"
-    )
+    const products = await Product.find({ sellerId: seller._id }).populate("categoryId", "name")
 
     const reviews = await Review.find({ sellerId: seller._id })
     const totalReviews = reviews.length
@@ -52,19 +50,17 @@ const getStore = async (req, res) => {
         deliveryOptions: seller.deliveryOptions || [],
         averageRating,
         totalReviews,
+        preview: !open, // true = only the owner is seeing this
       },
       categories,
       products,
     })
   } catch (error) {
-    res.status(500).json({ message: error.message })
+    console.error("getStore error:", error.message)
+    res.status(500).json({ message: "Something went wrong. Please try again." })
   }
 }
 
-// -----------------------------------
-// GET SINGLE PRODUCT BY SLUG
-// GET /api/store/:slug/:productSlug (public - no auth needed)
-// -----------------------------------
 const getProduct = async (req, res) => {
   try {
     const seller = await Seller.findOne({ slug: req.params.slug })
@@ -74,6 +70,11 @@ const getProduct = async (req, res) => {
 
     if (!seller.isActive) {
       return res.status(403).json({ message: "This store is currently inactive" })
+    }
+
+    const open = isStoreOpen(seller)
+    if (!open && !isOwnerPreview(req, seller)) {
+      return res.status(403).json(NOT_OPEN)
     }
 
     const product = await Product.findOne({
@@ -91,13 +92,14 @@ const getProduct = async (req, res) => {
         businessName: seller.businessName,
         whatsappNumber: seller.whatsappNumber,
         slug: seller.slug,
+        preview: !open,
       },
     })
   } catch (error) {
-    res.status(500).json({ message: error.message })
+    console.error("getProduct error:", error.message)
+    res.status(500).json({ message: "Something went wrong. Please try again." })
   }
 }
-
 // -----------------------------------
 // UPDATE STORE SETTINGS
 // PUT /api/store/settings (protected - seller only)

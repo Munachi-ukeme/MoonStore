@@ -1,21 +1,25 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, useLocation } from "react-router-dom";
-import { getDashboardOverview } from "../api/api";
+import { getDashboardOverview, getVerificationStatus } from "../api/api";
 import AnalyticsSection from "./AnalyticsSection";
 import SalesChart from "./SalesChart";
 import PeriodPicker, { PERIODS } from "./PeriodPicker";
+import VerifyModal from "./VerifyModal";
 import styles from "./DashboardPage.module.css";
+
+const HELP_LINK = "https://wa.me/2349126664419?text=Hi%20MoonStore%2C%20I%20need%20help%20setting%20up%20my%20store";
 
 const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
 
-function DashboardPage() {
-    const { seller } = useAuth();
+const DashboardPage = () => {
+    const { seller, updateSeller } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
 
     const storeLink = `moonstore.ng/${seller?.slug || ""}`;
     const isInactive = !seller?.isActive;
+    const isVerified = !!seller?.subaccountVerified;
 
     const [overview, setOverview] = useState(null);
     const [period, setPeriod] = useState("7d");
@@ -24,6 +28,11 @@ function DashboardPage() {
     const [error, setError] = useState("");
     const [copied, setCopied] = useState(false);
     const [showWelcomePopup, setShowWelcomePopup] = useState(false);
+
+    // setup steps (only needed until the seller is verified)
+    const [setup, setSetup] = useState(null);
+    const [setupTick, setSetupTick] = useState(0);
+    const [showVerify, setShowVerify] = useState(false);
 
     // the welcome popup shows only right after signup
     useEffect(() => {
@@ -57,14 +66,38 @@ function DashboardPage() {
         };
     }, [period, range, attempt]);
 
-    const handleCopyLink = () => {
-        navigator.clipboard.writeText(`https://${storeLink}`);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+    // product count and verification progress
+    useEffect(() => {
+        if (isVerified) return;
+        let cancelled = false;
+
+        const loadSetup = async () => {
+            const data = await getVerificationStatus();
+            if (cancelled) return;
+            if (!data.error) {
+                setSetup(data);
+            }
+        };
+
+        loadSetup();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isVerified, setupTick]);
+
+    const handleCopyLink = async () => {
+        try {
+            await navigator.clipboard.writeText(`https://${storeLink}`);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch (err) {
+            setCopied(false);
+        }
     };
 
     const handleVisitStore = () => {
-        window.open(`https://${storeLink}`, "_blank");
+        window.open(`${window.location.origin}/${seller?.slug}`, "_blank");
     };
 
     // "Pick dates": the seller chose their own first and last day
@@ -76,6 +109,13 @@ function DashboardPage() {
     const handleGoToSettings = () => {
         setShowWelcomePopup(false);
         navigate("/dashboard/settings");
+    };
+
+    const handleVerifyDone = (updatedSeller) => {
+        if (updatedSeller) {
+            updateSeller(updatedSeller);
+        }
+        setSetupTick((n) => n + 1);
     };
 
     // numbers for the chosen period. While a new period loads, the cards show their loading state
@@ -92,6 +132,22 @@ function DashboardPage() {
                 : `${shortDate(range.from)} to ${shortDate(range.to)}`
             : PERIODS.find((item) => item.value === period).phrase;
 
+    const minProducts = setup ? setup.minProducts : 5;
+    const productCount = setup ? setup.productCount : 0;
+    const enoughProducts = productCount >= minProducts;
+
+    const statusClass = isInactive
+        ? styles.inactiveStatus
+        : isVerified
+          ? styles.activeStatus
+          : `${styles.activeStatus} ${styles.pendingStatus}`;
+
+    const statusText = isInactive
+        ? "Your store is inactive"
+        : isVerified
+          ? "Your store is live"
+          : "Not open to buyers yet";
+
     return (
         <div className={styles.container}>
             {showWelcomePopup ? (
@@ -101,13 +157,12 @@ function DashboardPage() {
                             ✕
                         </button>
                         <h2 className={styles.popupTitle}>Welcome to MoonStore, {seller?.businessName}!</h2>
-                        <p className={styles.popupText}>Your store is live. Here is how to get ready for your first order:</p>
+                        <p className={styles.popupText}>Your account is ready. Here is how to open your store to buyers:</p>
                         <ol className={styles.popupSteps}>
                             <li>Open Settings and finish your store: logo, tagline, banner and delivery locations.</li>
-                            <li>Turn on email notifications so you never miss an order.</li>
-                            <li>Add your products with clear photos, clean titles and the right price. You can create categories as you add them.</li>
-                            <li>Paste the product link whenever you post a product online, so buyers can order directly from your store.</li>
-                            <li>Share your store link on your social media bio.</li>
+                            <li>Add at least 5 products with clear photos, clean titles and the right price. You can create categories as you add them.</li>
+                            <li>Verify your identity and bank account from this page. Your store opens to buyers right after.</li>
+                            <li>Share your store link in your social media bio, and paste the product link whenever you post a product.</li>
                         </ol>
                         <button className={styles.popupBtn} onClick={handleGoToSettings}>
                             Go to Settings
@@ -116,21 +171,88 @@ function DashboardPage() {
                 </div>
             ) : null}
 
+            {showVerify ? (
+                <VerifyModal
+                    identityDone={setup ? setup.identityDone : false}
+                    attemptsLeft={setup ? setup.attemptsLeft : undefined}
+                    onClose={() => setShowVerify(false)}
+                    onDone={handleVerifyDone}
+                />
+            ) : null}
+
             <div className={styles.header}>
                 <div>
                     <h2 className={styles.welcomeTitle}>Hi, {seller?.businessName || "Seller"}</h2>
-                    <p className={isInactive ? styles.inactiveStatus : styles.activeStatus}>
-                        {isInactive ? "Your store is inactive" : "Your store is live"}
-                    </p>
+                    <p className={statusClass}>{statusText}</p>
                 </div>
 
                 <button className={styles.visitBtn} onClick={handleVisitStore} disabled={isInactive}>
-                    Visit store
+                    {isVerified ? "Visit store" : "Preview store"}
                 </button>
             </div>
 
             {isInactive ? (
                 <p className={styles.inactiveBar}>Your store is inactive. Please contact support to fix it.</p>
+            ) : null}
+
+            {!isVerified ? (
+                <div className={styles.card}>
+                    <p className={styles.cardTitle}>Open your store to buyers</p>
+                    <p className={styles.cardText}>
+                        Buyers can't see your store yet. Finish these steps and it opens right away.
+                    </p>
+
+                    <ol className={styles.setupSteps}>
+                        <li className={styles.setupStep}>
+                            <span className={`${styles.stepMark} ${styles.stepMarkDone}`}>✓</span>
+                            <div className={styles.stepBody}>
+                                <p className={styles.stepTitle}>Create your account</p>
+                            </div>
+                        </li>
+
+                        <li className={styles.setupStep}>
+                            <span className={enoughProducts ? `${styles.stepMark} ${styles.stepMarkDone}` : styles.stepMark}>
+                                {enoughProducts ? "✓" : "2"}
+                            </span>
+                            <div className={styles.stepBody}>
+                                <p className={styles.stepTitle}>
+                                    Add {minProducts} products ({Math.min(productCount, minProducts)}/{minProducts})
+                                </p>
+                                <progress
+                                    className={styles.progress}
+                                    value={Math.min(productCount, minProducts)}
+                                    max={minProducts}
+                                />
+                                {enoughProducts ? null : (
+                                    <button
+                                        className={styles.stepBtn}
+                                        onClick={() => navigate("/dashboard/products")}
+                                    >
+                                        Add products
+                                    </button>
+                                )}
+                            </div>
+                        </li>
+
+                        <li className={styles.setupStep}>
+                            <span className={styles.stepMark}>3</span>
+                            <div className={styles.stepBody}>
+                                <p className={styles.stepTitle}>Verify your identity and bank</p>
+                                <button
+                                    className={styles.stepBtn}
+                                    onClick={() => setShowVerify(true)}
+                                    disabled={!enoughProducts}
+                                >
+                                    {setup && setup.identityDone ? "Finish bank setup" : "Verify account"}
+                                </button>
+                            </div>
+                        </li>
+                    </ol>
+
+                    <a className={styles.helpLink} href={HELP_LINK} target="_blank" rel="noopener noreferrer">
+                        Stuck? Chat with us on WhatsApp
+                    </a>
+                </div>
             ) : null}
 
             <PeriodPicker period={period} onChange={setPeriod} onRangeApply={handleRangeApply} />
@@ -203,21 +325,23 @@ function DashboardPage() {
                     </div>
                 </div>
 
-                <div className={styles.areaLink}>
-                    <div className={styles.card}>
-                        <p className={styles.cardTitle}>Your store link</p>
-                        <div className={styles.linkRow}>
-                            <p className={styles.linkText}>{storeLink}</p>
-                            <button className={styles.copyBtn} onClick={handleCopyLink}>
-                                {copied ? "Copied" : "Copy"}
-                            </button>
+                {isVerified ? (
+                    <div className={styles.areaLink}>
+                        <div className={styles.card}>
+                            <p className={styles.cardTitle}>Your store link</p>
+                            <div className={styles.linkRow}>
+                                <p className={styles.linkText}>{storeLink}</p>
+                                <button className={styles.copyBtn} onClick={handleCopyLink}>
+                                    {copied ? "Copied" : "Copy"}
+                                </button>
+                            </div>
+                            <p className={styles.cardText}>Put this link in your Instagram and WhatsApp bio so buyers can order directly.</p>
                         </div>
-                        <p className={styles.cardText}>Put this link in your Instagram and WhatsApp bio so buyers can order directly.</p>
                     </div>
-                </div>
+                ) : null}
             </div>
         </div>
     );
-}
+};
 
 export default DashboardPage;

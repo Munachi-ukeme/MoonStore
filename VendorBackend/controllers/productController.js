@@ -24,31 +24,34 @@ const getProducts = async (req, res) => {
 
 const addProduct = async (req, res) => {
   try {
-
-     if (!req.seller.subaccountVerified) {
-      return res.status(403).json({
-        message: "Your store is under review. Please try again once your account is verified.",
-      })
-    }
-
     const { name, price, description, categoryId, stockCount } = req.body
 
-    const category = await Category.findById(categoryId)
+    const cleanName = typeof name === "string" ? name.trim() : ""
+    if (cleanName.length < 1 || cleanName.length > 120) {
+      return res.status(400).json({ message: "Product name must be 1 to 120 characters" })
+    }
+
+    const cleanPrice = Number(price)
+    if (!Number.isFinite(cleanPrice) || cleanPrice <= 0 || cleanPrice > 100000000) {
+      return res.status(400).json({ message: "Enter a valid price" })
+    }
+
+    const cleanDescription = typeof description === "string" ? description.trim().slice(0, 2000) : ""
+
+    // the category must belong to THIS seller
+    const category = await Category.findOne({ _id: categoryId, sellerId: req.seller._id })
     if (!category) {
       return res.status(404).json({ message: "Category not found" })
     }
 
-    let slug = generateSlug(name)
+    let slug = generateSlug(cleanName) || "item"
 
     const RESERVED_SLUGS = ["orders", "chat"]
     if (RESERVED_SLUGS.includes(slug)) {
       slug = `${slug}-item`
     }
 
-    const existingSlug = await Product.findOne({
-      sellerId: req.seller._id,
-      slug,
-    })
+    const existingSlug = await Product.findOne({ sellerId: req.seller._id, slug })
     if (existingSlug) {
       slug = `${slug}-${Date.now()}`
     }
@@ -58,21 +61,36 @@ const addProduct = async (req, res) => {
       images = req.files.map((file) => file.path)
     }
 
-    let colors = []
-    let sizes = []
-    if (req.body.colors) {
-      colors = typeof req.body.colors === "string" ? JSON.parse(req.body.colors) : req.body.colors
+    // colors and sizes arrive as JSON text; a bad value must not crash the request
+    const readList = (raw) => {
+      if (!raw) return []
+      let list = raw
+      if (typeof raw === "string") {
+        try {
+          list = JSON.parse(raw)
+        } catch (err) {
+          return null
+        }
+      }
+      if (!Array.isArray(list)) return null
+      return list
+        .filter((item) => typeof item === "string" && item.trim() !== "")
+        .map((item) => item.trim().slice(0, 30))
+        .slice(0, 20)
     }
-    if (req.body.sizes) {
-      sizes = typeof req.body.sizes === "string" ? JSON.parse(req.body.sizes) : req.body.sizes
+
+    const colors = readList(req.body.colors)
+    const sizes = readList(req.body.sizes)
+    if (colors === null || sizes === null) {
+      return res.status(400).json({ message: "Invalid colors or sizes" })
     }
 
     const productData = {
       sellerId: req.seller._id,
       categoryId,
-      name,
-      price,
-      description,
+      name: cleanName,
+      price: cleanPrice,
+      description: cleanDescription,
       images,
       slug,
       colors,
@@ -80,15 +98,20 @@ const addProduct = async (req, res) => {
     }
 
     if (stockCount !== undefined && stockCount !== "") {
-      productData.stockCount = Number(stockCount)
-      productData.inStock = Number(stockCount) > 0
+      const stock = Number(stockCount)
+      if (!Number.isInteger(stock) || stock < 0 || stock > 100000) {
+        return res.status(400).json({ message: "Stock must be a whole number" })
+      }
+      productData.stockCount = stock
+      productData.inStock = stock > 0
     }
 
     const product = await Product.create(productData)
 
     res.status(201).json(product)
   } catch (error) {
-    res.status(500).json({ message: error.message })
+    console.error("addProduct error:", error.message)
+    res.status(500).json({ message: "Something went wrong. Please try again." })
   }
 }
 

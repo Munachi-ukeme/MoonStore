@@ -15,6 +15,7 @@ const { sendAdminAlertEmail, sendBuyerLoginLinkEmail, sendBuyerShippedEmail, sen
 const { getIO } = require("../utils/socket");
 const { sendSms } = require("../utils/termii");
 const { setupEscrowPaymentForConversation, buildPaymentMessage } = require("../utils/setupEscrowPayment");
+const { isStoreOpen } = require("../utils/storeStatus")
 const { onboardParty, getTransaction, createCheckoutSession, getCheckoutBootstrap, findPartyByExternalReference, } = require("../utils/escrowpay");
 const { markOrderPaid } = require("../utils/markOrderPaid");
 const { describeOnboardingError, getEscrowErrorCode } = require("../utils/escrowErrors");
@@ -186,14 +187,13 @@ const startConversation = async (req, res) => {
             return res.status(400).json({ message: "Invalid item quantity" });
         }
 
-        const seller = await Seller.findOne({ slug });
-        if (!seller || !seller.isActive) {
-            return res.status(404).json({ message: "Store not found" });
-        }
-
-        if (seller.onboardingStatus !== "completed" || !seller.escrowPayMerchantRef) {
-            return res.status(400).json({ message: "This store isn't ready to take orders yet." });
-        }
+     const seller = await Seller.findOne({ slug });
+if (!seller || !seller.isActive) {
+    return res.status(404).json({ message: "Store not found" });
+}
+if (!isStoreOpen(seller)) {
+    return res.status(400).json({ message: "This store isn't ready to take orders yet." });
+}
 
         const productSlugs = items.map((item) => item.productSlug);
         const products = await Product.find({

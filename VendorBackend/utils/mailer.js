@@ -37,23 +37,25 @@ const sendPasswordResetEmail = async (sellerEmail, sellerBusinessName, resetToke
   }
 };
 
+// Replace your old sendSignupConfirmationEmail with this one.
 const sendSignupConfirmationEmail = async (email, businessName, signupToken) => {
   try {
     const confirmLink = `${process.env.FRONTEND_URL}/register?token=${signupToken}`;
     await resend.emails.send({
       from: "MoonStore <noreply@moonstore.ng>",
       to: email,
-      subject: "Confirm your email to finish creating your MoonStore",
+      subject: "Confirm your email to open your MoonStore",
       html: `
         <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
-          <h2 style="color: #6d28d9;">Confirm your email</h2>
-          <p>Hi ${escapeHtml(businessName)}, click below to confirm your email and continue setting up your store. This link expires in 30 minutes.</p>
+          <h2 style="color: #6c47ff;">Confirm your email</h2>
+          <p>Hi ${escapeHtml(businessName)}, click below to confirm your email and open your store. This link expires in 30 minutes and works once.</p>
           <a href="${confirmLink}"
-            style="display:inline-block;padding:10px 20px;background:#6d28d9;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">
-            Confirm Email & Continue
+            style="display:inline-block;padding:12px 22px;background:#6c47ff;color:#fff;border-radius:10px;text-decoration:none;font-weight:bold;">
+            Confirm Email &amp; Open My Store
           </a>
+          <p style="color:#6b6880;font-size:13px;margin-top:20px;">You can add your products right away. You will verify your identity and bank account later, before your store goes live to buyers.</p>
           <p style="color:#9ca3af;font-size:12px;margin-top:24px;">If you didn't request this, ignore this email.</p>
-          <p style="color:#9ca3af;font-size:12px;margin-top:24px;">MoonStore — Buy with Greater Confidence. Sell with Less Stress.</p>
+          <p style="color:#9ca3af;font-size:12px;margin-top:8px;">MoonStore: Buy with Greater Confidence. Sell with Less Stress.</p>
         </div>
       `,
     });

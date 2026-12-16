@@ -2,8 +2,7 @@ const express = require("express")
 const router = express.Router()
 const {
   requestSignupConfirmation,
-  verifySignupToken,
-  registerSeller,
+  confirmSignup,
   loginSeller,
   resetPassword,
   forgotPassword,
@@ -26,9 +25,9 @@ const signupRequestLimiter = rateLimit({
   message: { message: "Too many signup attempts. Please try again in an hour." }
 })
 
-const registerLimiter = rateLimit({
+const confirmSignupLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 5,
+  max: 20,
   message: { message: "Too many attempts. Please try again in an hour." }
 })
 
@@ -38,19 +37,36 @@ const forgotPasswordLimiter = rateLimit({
   message: { message: "Too many reset requests. Please try again in an hour." }
 })
 
-// register validation rules — password now checked before hashing at step 1
+const HEARD_OPTIONS = ["Facebook", "Threads", "Google Search", "Referred by a friend", "Ads", "Instagram", "Other"]
+
+// signup rules (the password is hashed right after this check)
 const signupRequestValidation = [
   body("businessName")
     .trim()
-    .notEmpty().withMessage("Business name is required"),
+    .isLength({ min: 2, max: 60 }).withMessage("Business name must be 2 to 60 characters"),
   body("email")
     .trim()
-    .isEmail().withMessage("Please enter a valid email"),
+    .isEmail().withMessage("Please enter a valid email")
+    .isLength({ max: 254 }).withMessage("Please enter a valid email"),
   body("password")
-    .isLength({ min: 6 }).withMessage("Password must be at least 6 characters"),
+    .isLength({ min: 8, max: 72 }).withMessage("Password must be 8 to 72 characters"),
   body("whatsappNumber")
     .trim()
-    .notEmpty().withMessage("WhatsApp number is required"),
+    .custom((value) => {
+      if (!/^\d{13}$/.test(value)) {
+        throw new Error("WhatsApp number must be 13 digits, e.g. 2348012345678")
+      }
+      if (!value.startsWith("234")) {
+        throw new Error("MoonStore is currently only available to sellers in Nigeria.")
+      }
+      return true
+    }),
+  body("howHeardAboutUs")
+    .isIn(HEARD_OPTIONS).withMessage("Please tell us how you heard about MoonStore"),
+  body("howHeardAboutUsOther")
+    .optional()
+    .isString().withMessage("Invalid details")
+    .isLength({ max: 100 }).withMessage("Please keep it under 100 characters"),
 ]
 
 // login validation rules
@@ -62,14 +78,11 @@ const loginValidation = [
     .notEmpty().withMessage("Password is required"),
 ]
 
-// POST /api/auth/request-signup-confirmation — step 1 complete, sends email
+// POST /api/auth/request-signup-confirmation — sends the email link
 router.post("/request-signup-confirmation", signupRequestLimiter, signupRequestValidation, requestSignupConfirmation)
 
-// GET /api/auth/verify-signup-token — confirms email link, returns step 1 data
-router.get("/verify-signup-token", verifySignupToken)
-
-// POST /api/auth/register — final step, verifies identity and saves the seller
-router.post("/register", registerLimiter, registerSeller)
+// POST /api/auth/confirm-signup — the emailed link is opened, the store account is created
+router.post("/confirm-signup", confirmSignupLimiter, confirmSignup)
 
 // POST /api/auth/login
 router.post("/login", loginLimiter, loginValidation, loginSeller)

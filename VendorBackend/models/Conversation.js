@@ -177,7 +177,6 @@ const conversationSchema = new mongoose.Schema(
             default: null,
         },
 
-        // release / refund tracking (used by the retry system)
         releaseId: {
             type: String,
             default: null,
