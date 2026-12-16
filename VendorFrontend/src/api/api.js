@@ -921,19 +921,15 @@ export const getRevenueSummaryAdmin = async (startDate, endDate) => {
   }
 };
 export const getInsightsAdmin = async () => {
-   try {
-    let url = `${BASE_URL}/admin/insights`;
-    const params = new URLSearchParams();
-    if (startDate) params.append("startDate", startDate);
-    if (endDate) params.append("endDate", endDate);
-    if (params.toString()) url += `?${params.toString()}`;
-
-    const res = await fetchWithTimeout(url, { headers: getAdminHeaders() });
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/admin/insights`, {
+      headers: getAdminHeaders(),
+    });
     const json = await res.json();
-    if (!res.ok) return { error: json.message || "Could not load revenue" };
+    if (!res.ok) return { error: json.message || "Could not load insights" };
     return json;
   } catch (err) {
-    return { error: err.message || "Could not load revenue. Please try again." };
+    return { error: err.message || "Could not load insights. Please try again." };
   }
 };
 
