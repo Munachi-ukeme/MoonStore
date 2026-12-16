@@ -1,15 +1,26 @@
 {
   "rewrites": [
     {
-      "source": "/:slug/:productSlug",
+      "source": "/:slug([a-zA-Z0-9_-]+)/:productSlug([a-zA-Z0-9_-]+)",
       "has": [
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Twitterbot|WhatsApp|LinkedInBot|TelegramBot|Slackbot|Discordbot).*"
+          "value": ".*(facebookexternalhit|Facebot|meta-externalagent|Twitterbot|WhatsApp|LinkedInBot|TelegramBot|Slackbot|Discordbot|Pinterest|SkypeUriPreview|Applebot).*"
         }
       ],
-      "destination": "/api/og-product?slug=:slug&productSlug=:productSlug"
+      "destination": "/api/og?slug=:slug&productSlug=:productSlug"
+    },
+    {
+      "source": "/:slug([a-zA-Z0-9_-]+)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|meta-externalagent|Twitterbot|WhatsApp|LinkedInBot|TelegramBot|Slackbot|Discordbot|Pinterest|SkypeUriPreview|Applebot).*"
+        }
+      ],
+      "destination": "/api/og?slug=:slug"
     },
     { "source": "/(.*)", "destination": "/" }
   ]

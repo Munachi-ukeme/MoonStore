@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
-import { IoSend } from "react-icons/io5";
+import { IoSend, IoArrowBack, IoAttachOutline, IoBagHandleOutline } from "react-icons/io5";
 import { io } from "socket.io-client";
-import { GrAttachment } from "react-icons/gr";
 import { getConversationMessages, sendBuyerMessage, reportConversation, sendImageMessage, verifyBuyerIdentity, confirmDelivery, BASE_URL, raiseDisputeBuyer, cancelDisputeBuyer, refreshPaymentDetails, requestConfirmLink, continuePayment } from "../api/api";
 import { getOrCreateSessionId } from "../utils/session";
 import OrderReviewCard from "../buyerComponent/OrderReviewCard";
@@ -24,6 +23,12 @@ const DISPUTE_CATEGORY_LABELS = {
     not_as_described: "Item not as described",
     other: "Something else",
 };
+
+// only real photos are shown in the chat: a saved photo (data:image) or an https link
+const isSafeImage = (url) => url.startsWith("data:image/") || url.startsWith("https://");
+
+// a product link inside a message must look like sellerSlug/productSlug
+const isSafeProductPath = (path) => /^[a-z0-9-]+\/[a-z0-9-]+$/i.test(path);
 
 const formatMoney = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
 
@@ -601,6 +606,9 @@ const BuyerChatPage = () => {
 
                         if (imgMatch) {
                             const url = imgMatch[1];
+
+                            if (!isSafeImage(url)) return null;
+
                             return (
                                 <div key={itemKey} className={styles.imageWrapper}>
                                     <img
@@ -616,6 +624,11 @@ const BuyerChatPage = () => {
                         if (productMatch) {
                             const path = productMatch[1];
                             const name = productMatch[2];
+
+                            if (!isSafeProductPath(path)) {
+                                return <span key={itemKey} className={styles.textContent}>{name}</span>;
+                            }
+
                             return (
                                 <Link key={itemKey} to={`/${path}`} className={styles.productLink}>
                                     {name}
@@ -654,14 +667,25 @@ const BuyerChatPage = () => {
         );
     };
 
-    if (loading) return <div className={styles.loading}>Loading your order...</div>;
+    if (loading) {
+        return (
+            <div className={styles.page}>
+                <div className={styles.header} />
+                <div className={styles.content}>
+                    <div className={styles.skeletonCard} />
+                    <div className={styles.skeletonCard} />
+                    <div className={styles.skeletonCard} />
+                </div>
+            </div>
+        );
+    }
 
     if (error) {
         return (
             <div className={styles.errorRow}>
-                <p>{error}</p>
+                <p className={styles.errorText}>{error}</p>
                 <button className={styles.retryBtn} onClick={fetchMessages}>
-                    Try Again
+                    Try again
                 </button>
             </div>
         );
@@ -710,7 +734,7 @@ const BuyerChatPage = () => {
         conversation?.releasedAt,
     ];
 
-        // the seller cancelled but the refund has not come back yet
+    // the seller cancelled but the refund has not come back yet
     const isCancelled = !!conversation?.cancelledBy && stage === "payment_held";
 
     const getStatusLine = () => {
@@ -741,7 +765,7 @@ const BuyerChatPage = () => {
 
     // ── payment details (from the latest payment message) ──
     const paymentMessages = messages.filter(
-        (m) => m.sender === "system" && m.content.includes("💳 Payment Details")
+        (m) => m.sender === "system" && (m.content || "").includes("💳 Payment Details")
     );
     const latestPaymentMsg = paymentMessages.length > 0 ? paymentMessages[paymentMessages.length - 1] : null;
     const paymentExpiresMs = conversation?.paymentExpiresAt ? new Date(conversation.paymentExpiresAt).getTime() : null;
@@ -793,7 +817,7 @@ const BuyerChatPage = () => {
             );
         }
 
-        const accountMatch = latestPaymentMsg.content.match(/Account Number:\s*(\d+)/);
+        const accountMatch = (latestPaymentMsg.content || "").match(/Account Number:\s*(\d+)/);
         const accountNumber = accountMatch ? accountMatch[1] : null;
 
         return (
@@ -811,7 +835,7 @@ const BuyerChatPage = () => {
                     </button>
                 ) : null}
 
-                {conversation?.checkoutHostedUrl ? (
+                {conversation?.checkoutHostedUrl && conversation.checkoutHostedUrl.startsWith("https://") ? (
                     <div className={styles.escrowBlock}>
                         <a
                             className={styles.escrowButtonLink}
@@ -894,6 +918,7 @@ const BuyerChatPage = () => {
                             inputMode="numeric"
                             className={styles.verifyInput}
                             placeholder="Enter your 11-digit NIN"
+                            autoComplete="off"
                             value={ninValue}
                             onChange={(e) => setNinValue(e.target.value.replace(/\D/g, ""))}
                             maxLength={11}
@@ -950,7 +975,7 @@ const BuyerChatPage = () => {
             );
         }
 
-            if (isCancelled) {
+        if (isCancelled) {
             return (
                 <div className={styles.card}>
                     <p className={styles.cardTitle}>Order cancelled</p>
@@ -1022,7 +1047,7 @@ const BuyerChatPage = () => {
         }
 
         if (stage === "released") {
-                       return (
+            return (
                 <>
                     <div className={styles.card}>
                         <p className={styles.cardTitle}>Order completed</p>
@@ -1115,7 +1140,7 @@ const BuyerChatPage = () => {
                                     disabled={sending}
                                     title="Send image"
                                 >
-                                    <GrAttachment size={18} color="#050303" />
+                                    <IoAttachOutline />
                                 </button>
                                 <textarea
                                     className={styles.input}
@@ -1127,7 +1152,7 @@ const BuyerChatPage = () => {
                                 />
                             </div>
                             <button className={styles.sendBtn} onClick={handleSendAll} disabled={sending}>
-                                <IoSend size={18} color="#fff" />
+                                <IoSend />
                             </button>
                         </div>
                     </div>
@@ -1145,8 +1170,8 @@ const BuyerChatPage = () => {
     return (
         <div className={styles.page}>
             <div className={styles.header}>
-                <button className={styles.backBtnAlt} onClick={() => navigate(`/${slug}/orders`)}>
-                    ←
+                <button className={styles.backBtn} onClick={() => navigate(`/${slug}/orders`)} aria-label="Back to your orders">
+                    <IoArrowBack />
                 </button>
                 <span className={styles.storeName}>{storeName}</span>
                 <div className={styles.headerActions}>
@@ -1198,7 +1223,7 @@ const BuyerChatPage = () => {
                             {item.image ? (
                                 <img src={item.image} alt={item.name} className={styles.itemImg} />
                             ) : (
-                                <span className={styles.itemImgEmpty}>🛍️</span>
+                                <span className={styles.itemImgEmpty}><IoBagHandleOutline /></span>
                             )}
                             <div className={styles.itemInfo}>
                                 <p className={styles.itemName}>{item.name}</p>
