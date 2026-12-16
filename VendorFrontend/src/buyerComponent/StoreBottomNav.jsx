@@ -47,7 +47,7 @@ const StoreBottomNav = ({ sellerId, slug }) => {
 
                 <button className={styles.navBtn} onClick={handleDashboardClick}>
                     <IoGridOutline className={styles.navIcon} aria-hidden="true" />
-                    <span className={styles.navLabel}>Dashboard</span>
+                    <span className={styles.navLabel}>All Orders</span>
                 </button>
             </nav>
 
