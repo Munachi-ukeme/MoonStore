@@ -7,6 +7,7 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const connectDB = require("./config/db");
 const { startCronJobs } = require("./utils/cronJobs");
+const verificationRoutes = require("./routes/verificationRoutes");
 const http = require("http");
 const { initSocket } = require("./utils/socket");
 const maintenanceMiddleware = require("./middleware/maintenance");
