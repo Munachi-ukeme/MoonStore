@@ -3,7 +3,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import styles from "./SalesChart.module.css";
 
 const METRICS = [
-    { key: "received", label: "Money received", money: true },
+    { key: "received", label: "Sales", money: true },
     { key: "orders", label: "Orders", money: false },
     { key: "visitors", label: "Visitors", money: false },
 ];

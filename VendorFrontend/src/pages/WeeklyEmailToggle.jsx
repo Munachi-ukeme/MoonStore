@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { setWeeklyReportEmail } from "../api/api";
 import styles from "./WeeklyEmailToggle.module.css";
 
-// one small switch: the seller chooses whether the weekly report is emailed on Mondays
+// the seller chooses whether the weekly report is emailed on Mondays
 const WeeklyEmailToggle = ({ on }) => {
     const [checked, setChecked] = useState(!!on);
     const [saving, setSaving] = useState(false);
@@ -13,9 +13,7 @@ const WeeklyEmailToggle = ({ on }) => {
         setChecked(!!on);
     }, [on]);
 
-    const handleChange = async (event) => {
-        const wanted = event.target.checked;
-
+    const handleChange = async (wanted) => {
         setSaving(true);
         setError("");
         const data = await setWeeklyReportEmail(wanted);
@@ -29,12 +27,22 @@ const WeeklyEmailToggle = ({ on }) => {
         setChecked(!!data.emailOn);
     };
 
-    return (
+    // once it is on, it shrinks to one quiet line so it does not take dashboard space
+    return checked ? (
+        <div className={styles.quiet}>
+            <p className={styles.quietText}>Monday sales report email is on</p>
+            <button className={styles.linkBtn} onClick={() => handleChange(false)} disabled={saving}>
+                {saving ? "Saving..." : "Turn off"}
+            </button>
+            {error ? <p className={styles.errorText}>{error}</p> : null}
+        </div>
+    ) : (
         <div className={styles.card}>
-            <label className={styles.row}>
-                <input type="checkbox" checked={checked} onChange={handleChange} disabled={saving} />
-                <span className={styles.text}>Email me my sales report every Monday</span>
-            </label>
+            <p className={styles.title}>Weekly sales report</p>
+            <p className={styles.text}>Get last week's sales in your email every Monday.</p>
+            <button className={styles.onBtn} onClick={() => handleChange(true)} disabled={saving}>
+                {saving ? "Saving..." : "Turn on"}
+            </button>
             {error ? <p className={styles.errorText}>{error}</p> : null}
         </div>
     );

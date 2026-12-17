@@ -17,7 +17,7 @@ const DashboardStats = ({ overview, periodPhrase }) => {
         <div className={styles.wrap}>
             <div className={styles.hero}>
                 <div className={styles.heroMain}>
-                    <p className={styles.label}>Received in your bank</p>
+                    <p className={styles.label}>Total Sales</p>
                     <p className={styles.bigValue}>{money ? naira(money.paidToBank) : "-"}</p>
                     <p className={styles.sub}>
                         {money ? `${plural(money.paidCount, "payout", "payouts")} · ${periodPhrase}` : "Loading..."}
@@ -25,10 +25,10 @@ const DashboardStats = ({ overview, periodPhrase }) => {
                 </div>
 
                 <div className={styles.heroSide}>
-                    <p className={styles.label}>Waiting in escrow</p>
+                    <p className={styles.label}>Held in escrow</p>
                     <p className={styles.sideValue}>{money ? naira(money.heldInEscrow) : "-"}</p>
                     <p className={styles.sub}>
-                        {money ? `${plural(money.heldCount, "order", "orders")} waiting for delivery` : "Loading..."}
+                        {money ? `${plural(money.heldCount, "order", "orders")} paid and held` : "Loading..."}
                     </p>
                 </div>
             </div>
