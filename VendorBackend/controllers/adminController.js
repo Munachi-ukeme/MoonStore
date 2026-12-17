@@ -9,8 +9,6 @@ const Buyer = require("../models/Buyer");
 const crypto = require("crypto");
 
 const { getFullAmountMinor, releaseFunds, refundFunds } = require("../utils/escrowActions");
-const { restoreStockOnRefund } = require("../utils/restoreStockOnRefund");
-const { getIO } = require("../utils/socket");
 const { sendSms } = require("../utils/termii");
 const { applyDisputeOutcome } = require("../utils/strikes");
 const { deleteSellerData, recordSellerEvent } = require("../utils/sellerLifecycle");
