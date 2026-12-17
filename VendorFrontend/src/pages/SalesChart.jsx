@@ -3,7 +3,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import styles from "./SalesChart.module.css";
 
 const METRICS = [
-    { key: "sales", label: "Sales", money: true },
+    { key: "received", label: "Money received", money: true },
     { key: "orders", label: "Orders", money: false },
     { key: "visitors", label: "Visitors", money: false },
 ];
@@ -46,33 +46,15 @@ const ChartTooltip = ({ active, payload, metric, hourly }) => {
 };
 
 const SalesChart = ({ overview }) => {
-    const [metricKey, setMetricKey] = useState("sales");
+    const [metricKey, setMetricKey] = useState("received");
 
     const metric = METRICS.find((item) => item.key === metricKey);
     const series = overview ? overview.series : [];
-    const totals = overview ? overview.totals : null;
     const hourly = overview ? overview.hourly : false;
     const hasData = series.some((point) => point[metric.key] > 0);
 
     return (
         <div className={styles.card}>
-            <div className={styles.tiles}>
-                <div className={styles.tile}>
-                    <span className={styles.tileLabel}>Visitors</span>
-                    <span className={styles.tileValue}>{totals ? totals.visitors : "–"}</span>
-                </div>
-
-                <div className={styles.tile}>
-                    <span className={styles.tileLabel}>Orders</span>
-                    <span className={styles.tileValue}>{totals ? totals.orders : "–"}</span>
-                </div>
-
-                <div className={styles.tile}>
-                    <span className={styles.tileLabel}>Visitors who bought</span>
-                    <span className={styles.tileValue}>{totals ? `${totals.conversion}%` : "–"}</span>
-                </div>
-            </div>
-
             <div className={styles.header}>
                 <p className={styles.title}>Performance</p>
                 <div className={styles.segment}>
@@ -95,7 +77,9 @@ const SalesChart = ({ overview }) => {
                     <p className={styles.empty}>
                         {metricKey === "visitors"
                             ? "No visitors in this period. Share your store link to get started."
-                            : "Nothing here in this period. It will show as soon as you get an order."}
+                            : metricKey === "received"
+                              ? "No money received in this period yet. It arrives in your bank after buyers confirm delivery."
+                              : "Nothing here in this period. It will show as soon as you get an order."}
                     </p>
                 ) : (
                     <ResponsiveContainer width="100%" height="100%">

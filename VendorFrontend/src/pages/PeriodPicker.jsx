@@ -5,6 +5,8 @@ import styles from "./PeriodPicker.module.css";
 export const PERIODS = [
     { value: "today", label: "Today", phrase: "today" },
     { value: "7d", label: "7 days", phrase: "last 7 days" },
+    { value: "this_week", label: "This week", phrase: "this week" },
+    { value: "last_week", label: "Last week", phrase: "last week" },
     { value: "30d", label: "30 days", phrase: "last 30 days" },
     { value: "month", label: "This month", phrase: "this month" },
     { value: "last_month", label: "Last month", phrase: "last month" },

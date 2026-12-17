@@ -6,7 +6,6 @@ const {
   trackStoreVisit,
   trackProductClick,
   getDashboardOverview,
-  getWeeklyReport,
   setWeeklyReportEmail,
 } = require("../controllers/AnalyticsController");
 
@@ -28,7 +27,6 @@ const emailSwitchLimiter = rateLimit({
 router.post("/store-visit", trackLimiter, trackStoreVisit);
 router.post("/product-click", trackLimiter, trackProductClick);
 router.get("/overview", protect, getDashboardOverview);
-router.get("/weekly-report", protect, getWeeklyReport);
 router.put("/weekly-report/email", protect, emailSwitchLimiter, setWeeklyReportEmail);
 
 module.exports = router;

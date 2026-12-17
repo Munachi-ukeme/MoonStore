@@ -66,33 +66,25 @@
   color: #9a3412;
 }
 
-/* phones and tablets: one column. Orders to ship comes first because it needs action */
-.grid {
+/* phones and tablets: one column. On desktop the numbers sit on the left and the extras on the right */
+.columns {
   display: grid;
   gap: var(--space-3);
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    "ship"
-    "money"
-    "chart"
-    "best"
-    "link";
+  align-items: start;
 }
 
-.areaShip { grid-area: ship; }
-.areaMoney { grid-area: money; }
-.areaChart { grid-area: chart; }
-.areaBest { grid-area: best; }
-.areaLink { grid-area: link; }
+.colMain,
+.colSide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
 
 @media (min-width: 1024px) {
-  .grid {
+  .columns {
     grid-template-columns: minmax(0, 1fr) 320px;
-    grid-template-areas:
-      "money ship"
-      "chart best"
-      "chart link";
-    align-items: start;
   }
 
   .welcomeTitle {
@@ -130,38 +122,40 @@
   color: var(--danger);
 }
 
-.shipCard {
+/* the one strong colour block: it shows only when an order needs the seller */
+.shipBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   background: var(--brand);
-  border-color: var(--brand);
+  border-radius: var(--radius);
 }
 
-.shipCard .cardText,
-.shipCard .shipTitle,
-.shipCard .shipNumber {
-  color: #fff;
-}
-
-.shipNumber {
-  margin: 0;
-  font-size: 32px;
-  font-weight: 700;
-  line-height: 1;
+.shipInfo {
+  min-width: 0;
 }
 
 .shipTitle {
   margin: 0;
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: 700;
+  color: #fff;
 }
 
-.shipCard .cardText {
-  opacity: 0.85;
+.shipText {
+  margin: 2px 0 0 0;
+  font-size: var(--fs-xs);
+  color: #fff;
+  opacity: 0.9;
 }
 
-.primaryBtn,
-.retryBtn {
-  margin-top: 6px;
-  padding: 11px;
+.shipBtn {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  background: #fff;
+  color: var(--brand);
   border: none;
   border-radius: 10px;
   font-family: inherit;
@@ -170,14 +164,18 @@
   cursor: pointer;
 }
 
-.primaryBtn {
-  background: #fff;
-  color: var(--brand);
-}
-
 .retryBtn {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 10px 16px;
   background: var(--brand);
   color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .bestList {
@@ -462,11 +460,6 @@
 .stepBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.stepBtnLight {
-  background: var(--brand-soft);
-  color: var(--brand);
 }
 
 .helpLink {

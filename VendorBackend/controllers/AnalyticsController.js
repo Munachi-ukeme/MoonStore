@@ -1,6 +1,5 @@
 const Analytics = require("../models/Analytics");
 const Conversation = require("../models/Conversation");
-const Transaction = require("../models/Transaction");
 const Seller = require("../models/Seller");
 const mongoose = require("mongoose");
 
@@ -51,7 +50,7 @@ const trackProductClick = async (req, res) => {
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const PERIODS = ["today", "7d", "30d", "month", "last_month", "this_year", "last_year", "custom"];
+const PERIODS = ["today", "7d", "this_week", "last_week", "30d", "month", "last_month", "this_year", "last_year", "custom"];
 const MAX_CUSTOM_DAYS = 366;
 
 // today's year / month / day as they are in Lagos right now
@@ -83,6 +82,19 @@ const parseLagosDay = (value) => {
   return lagosMidnight(year, month - 1, day);
 };
 
+// a week runs from Monday 00:00 to Sunday 23:59 (Lagos time)
+const WEEK_MS = 7 * DAY_MS;
+
+// weeksBack 0 = this week so far, 1 = last week
+const getWeekRange = (weeksBack) => {
+  const { year, month, day } = lagosToday();
+  const weekday = new Date(Date.UTC(year, month, day)).getUTCDay(); // 0 = Sunday
+  const sinceMonday = (weekday + 6) % 7;
+  const start = lagosMidnight(year, month, day - sinceMonday - weeksBack * 7);
+
+  return { start, end: new Date(start.getTime() + WEEK_MS) };
+};
+
 // start (included) and end (not included) of each period, in Lagos time
 const getRange = (period, from, to) => {
   const { year, month } = lagosToday();
@@ -105,6 +117,8 @@ const getRange = (period, from, to) => {
   }
 
   if (period === "today") return { start: startOfLagosDay(0), end: tomorrow };
+  if (period === "this_week") return { start: getWeekRange(0).start, end: tomorrow };
+  if (period === "last_week") return getWeekRange(1);
   if (period === "30d") return { start: startOfLagosDay(29), end: tomorrow };
   if (period === "month") return { start: lagosMidnight(year, month, 1), end: tomorrow };
   if (period === "last_month") return { start: lagosMidnight(year, month - 1, 1), end: lagosMidnight(year, month, 1) };
@@ -115,8 +129,55 @@ const getRange = (period, from, to) => {
 
 const pad = (number) => String(number).padStart(2, "0");
 
+// money that really reached the seller's bank: payouts EscrowPay reported as completed.
+// Older payouts have no completed date, so the date the payout was requested is used
+// pass bucketFormat to get one row per day or hour, or leave it out for one total
+const paidToBankPipeline = (sellerObjectId, inRange, bucketFormat) => [
+  { $match: { sellerId: sellerObjectId, payoutStatus: "completed" } },
+  { $addFields: { paidOn: { $ifNull: ["$payoutCompletedAt", "$payoutRequestedAt"] } } },
+  { $match: { paidOn: inRange } },
+  {
+    $group: {
+      _id: bucketFormat ? { $dateToString: { ...bucketFormat, date: "$paidOn" } } : null,
+      totalMinor: { $sum: "$payoutAmountMinor" },
+      count: { $sum: 1 },
+    },
+  },
+];
+
+// money still held in escrow right now, after MoonStore's commission. Cancelled orders are left out
+// because the buyer gets that money back
+const heldInEscrowPipeline = (sellerObjectId) => [
+  { $match: { sellerId: sellerObjectId, escrowStatus: "held", cancelledAt: null } },
+  {
+    $addFields: {
+      grossMinor: {
+        $multiply: [{ $add: ["$amount", { $ifNull: ["$shippingDetails.deliveryFee", 0] }] }, 100],
+      },
+    },
+  },
+  {
+    $addFields: {
+      commissionMinor: {
+        $ceil: {
+          $divide: [{ $multiply: ["$grossMinor", { $ifNull: ["$marketplaceCommissionBps", 0] }] }, 10000],
+        },
+      },
+    },
+  },
+  {
+    $group: {
+      _id: null,
+      totalMinor: { $sum: { $subtract: ["$grossMinor", "$commissionMinor"] } },
+      count: { $sum: 1 },
+    },
+  },
+];
+
+const toNaira = (minor) => Math.round(minor / 100);
+
 // ── GET /api/analytics/overview?period=today|7d|30d|month|last_month ──
-// one call feeds the whole dashboard: money cards, chart, orders to ship and best sellers
+// one call feeds the whole dashboard: bank money, escrow, chart, orders to ship and best sellers
 const getDashboardOverview = async (req, res) => {
   try {
     const period = PERIODS.includes(req.query.period) ? req.query.period : "7d";
@@ -134,7 +195,7 @@ const getDashboardOverview = async (req, res) => {
     const bucketFormat = { format: hourly ? "%Y-%m-%dT%H" : "%Y-%m-%d", timezone: TIME_ZONE };
     const inRange = { $gte: start, $lt: end };
 
-    const [visitData, orderRows, toShip, bestSellers, moneyRows, releasedRows] = await Promise.all([
+    const [visitData, orderRows, toShip, bestSellers, paidRows, heldRows, disputedCount, sellerRow] = await Promise.all([
       // unique visitors: one person opening the store ten times in the same hour or day counts once
       Analytics.aggregate([
         { $match: { sellerId: sellerObjectId, type: "store_visit", createdAt: inRange } },
@@ -161,7 +222,6 @@ const getDashboardOverview = async (req, res) => {
           $group: {
             _id: { $dateToString: { ...bucketFormat, date: "$paidAt" } },
             orders: { $sum: 1 },
-            sales: { $sum: "$amount" },
           },
         },
       ]),
@@ -193,38 +253,14 @@ const getDashboardOverview = async (req, res) => {
         { $limit: 5 },
       ]),
 
-      // where the money of orders paid in this period is right now
-      Conversation.aggregate([
-        {
-          $match: {
-            sellerId: sellerObjectId,
-            paidAt: inRange,
-            escrowStatus: { $in: ["held", "disputed", "refunded"] },
-          },
-        },
-        { $group: { _id: "$escrowStatus", total: { $sum: "$amount" }, count: { $sum: 1 } } },
-      ]),
+      // received in the seller's bank during this period
+      Conversation.aggregate(paidToBankPipeline(sellerObjectId, inRange, bucketFormat)),
 
-      // take-home: orders released in this period, after MoonStore's fee
-      Transaction.aggregate([
-        { $match: { sellerId: sellerObjectId, type: "order" } },
-        {
-          $lookup: {
-            from: "conversations",
-            localField: "conversationId",
-            foreignField: "_id",
-            as: "conversation",
-          },
-        },
-        { $unwind: "$conversation" },
-        {
-          $match: {
-            "conversation.escrowStatus": "released",
-            "conversation.releasedAt": inRange,
-          },
-        },
-        { $group: { _id: null, totalAmount: { $sum: "$amount" }, totalFee: { $sum: "$platformFee" } } },
-      ]),
+      // live numbers: money held in escrow, and orders in dispute
+      Conversation.aggregate(heldInEscrowPipeline(sellerObjectId)),
+      Conversation.countDocuments({ sellerId: sellerObjectId, escrowStatus: "disputed" }),
+
+      Seller.findById(sellerObjectId).select("weeklyReportEmail"),
     ]);
 
     const visitsByBucket = {};
@@ -251,20 +287,24 @@ const getDashboardOverview = async (req, res) => {
       }
     }
 
+    const receivedByBucket = {};
+    paidRows.forEach((row) => {
+      receivedByBucket[row._id] = row;
+    });
+
     const series = keys.map((key) => ({
       date: key,
       visitors: visitsByBucket[key] || 0,
       orders: ordersByBucket[key] ? ordersByBucket[key].orders : 0,
-      sales: ordersByBucket[key] ? ordersByBucket[key].sales : 0,
+      received: receivedByBucket[key] ? toNaira(receivedByBucket[key].totalMinor) : 0,
     }));
 
     const visitors = (visitData[0] && visitData[0].total[0] && visitData[0].total[0].count) || 0;
     const orders = series.reduce((sum, point) => sum + point.orders, 0);
-    const sales = series.reduce((sum, point) => sum + point.sales, 0);
+    const received = series.reduce((sum, point) => sum + point.received, 0);
+    const payouts = paidRows.reduce((sum, row) => sum + row.count, 0);
     const conversion = visitors > 0 ? Math.min(100, Math.round((orders / visitors) * 1000) / 10) : 0;
 
-    const moneyOf = (stage) => moneyRows.find((row) => row._id === stage) || { total: 0, count: 0 };
-    const released = releasedRows[0] ? releasedRows[0].totalAmount - releasedRows[0].totalFee : 0;
 
     res.json({
       period,
@@ -272,15 +312,15 @@ const getDashboardOverview = async (req, res) => {
       to: lagosDateKey(new Date(end.getTime() - 1)),
       hourly,
       series,
-      totals: { visitors, orders, sales, conversion },
+      totals: { visitors, orders, conversion },
       money: {
-        held: moneyOf("held").total,
-        released,
-        disputedCount: moneyOf("disputed").count,
-        disputedAmount: moneyOf("disputed").total,
-        refundedCount: moneyOf("refunded").count,
-        refundedAmount: moneyOf("refunded").total,
+        paidToBank: received,
+        paidCount: payouts,
+        heldInEscrow: heldRows[0] ? toNaira(heldRows[0].totalMinor) : 0,
+        heldCount: heldRows[0] ? heldRows[0].count : 0,
+        disputedCount,
       },
+      weeklyEmailOn: !!(sellerRow && sellerRow.weeklyReportEmail),
       toShip,
       bestSellers: bestSellers.map((item) => ({
         productId: item._id,
@@ -296,21 +336,7 @@ const getDashboardOverview = async (req, res) => {
   }
 };
 
-// ─────────────────────────── weekly report ───────────────────────────
-// A week runs from Monday 00:00 to Sunday 23:59 (Lagos time).
-
-const WEEK_MS = 7 * DAY_MS;
-
-// weeksBack 0 = this week so far, 1 = last week
-const getWeekRange = (weeksBack) => {
-  const { year, month, day } = lagosToday();
-  const weekday = new Date(Date.UTC(year, month, day)).getUTCDay(); // 0 = Sunday
-  const sinceMonday = (weekday + 6) % 7;
-  const start = lagosMidnight(year, month, day - sinceMonday - weeksBack * 7);
-
-  return { start, end: new Date(start.getTime() + WEEK_MS) };
-};
-
+// ─────────────────────────── weekly report (Monday email) ───────────────────────────
 // one short, honest sentence for the seller
 const pickWeeklyMessage = ({ visitors, orders, paidToBank, toShip }) => {
   if (paidToBank > 0) {
@@ -334,7 +360,6 @@ const buildWeeklyReport = async (sellerId, weeksBack) => {
   const inRange = { $gte: start, $lt: end };
 
   const [visitRows, orderRows, bestRows, paidRows, heldRows, toShip] = await Promise.all([
-    // unique visitors for the week
     Analytics.aggregate([
       { $match: { sellerId: sellerObjectId, type: "store_visit", createdAt: inRange } },
       { $addFields: { visitor: { $cond: [{ $eq: ["$sessionId", ""] }, { $toString: "$_id" }, "$sessionId"] } } },
@@ -344,7 +369,7 @@ const buildWeeklyReport = async (sellerId, weeksBack) => {
 
     Conversation.aggregate([
       { $match: { sellerId: sellerObjectId, status: "paid", paidAt: inRange } },
-      { $group: { _id: null, orders: { $sum: 1 }, sales: { $sum: "$amount" } } },
+      { $group: { _id: null, orders: { $sum: 1 } } },
     ]),
 
     Conversation.aggregate([
@@ -363,42 +388,8 @@ const buildWeeklyReport = async (sellerId, weeksBack) => {
       { $limit: 1 },
     ]),
 
-    // money that really reached the seller's bank: payouts EscrowPay reported as completed.
-    // Older payouts have no completed date, so the date the payout was requested is used
-    Conversation.aggregate([
-      { $match: { sellerId: sellerObjectId, payoutStatus: "completed" } },
-      { $addFields: { paidOn: { $ifNull: ["$payoutCompletedAt", "$payoutRequestedAt"] } } },
-      { $match: { paidOn: inRange } },
-      { $group: { _id: null, totalMinor: { $sum: "$payoutAmountMinor" }, count: { $sum: 1 } } },
-    ]),
-
-    // money still held in escrow right now, after MoonStore's commission (a live number)
-    Conversation.aggregate([
-      { $match: { sellerId: sellerObjectId, escrowStatus: "held", cancelledAt: null } },
-      {
-        $addFields: {
-          grossMinor: {
-            $multiply: [{ $add: ["$amount", { $ifNull: ["$shippingDetails.deliveryFee", 0] }] }, 100],
-          },
-        },
-      },
-      {
-        $addFields: {
-          commissionMinor: {
-            $ceil: {
-              $divide: [{ $multiply: ["$grossMinor", { $ifNull: ["$marketplaceCommissionBps", 0] }] }, 10000],
-            },
-          },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalMinor: { $sum: { $subtract: ["$grossMinor", "$commissionMinor"] } },
-          count: { $sum: 1 },
-        },
-      },
-    ]),
+    Conversation.aggregate(paidToBankPipeline(sellerObjectId, inRange)),
+    Conversation.aggregate(heldInEscrowPipeline(sellerObjectId)),
 
     Conversation.countDocuments({
       sellerId: sellerObjectId,
@@ -411,19 +402,16 @@ const buildWeeklyReport = async (sellerId, weeksBack) => {
 
   const visitors = (visitRows[0] && visitRows[0].count) || 0;
   const orders = orderRows[0] ? orderRows[0].orders : 0;
-  const sales = orderRows[0] ? orderRows[0].sales : 0;
   const conversion = visitors > 0 ? Math.min(100, Math.round((orders / visitors) * 1000) / 10) : 0;
-  const paidToBank = paidRows[0] ? Math.round(paidRows[0].totalMinor / 100) : 0;
-  const heldInEscrow = heldRows[0] ? Math.round(heldRows[0].totalMinor / 100) : 0;
+  const paidToBank = paidRows[0] ? toNaira(paidRows[0].totalMinor) : 0;
+  const heldInEscrow = heldRows[0] ? toNaira(heldRows[0].totalMinor) : 0;
   const best = bestRows[0] || null;
 
   return {
     weekStart: lagosDateKey(start),
     weekEnd: lagosDateKey(new Date(end.getTime() - 1)),
-    isCurrent: weeksBack === 0,
     visitors,
     orders,
-    sales,
     conversion,
     bestSeller: best ? { name: best.name, image: best.image || "", units: best.units, revenue: best.revenue } : null,
     paidToBank,
@@ -433,20 +421,6 @@ const buildWeeklyReport = async (sellerId, weeksBack) => {
     toShip,
     message: pickWeeklyMessage({ visitors, orders, paidToBank, toShip }),
   };
-};
-
-// ── GET /api/analytics/weekly-report?week=this|last ──
-const getWeeklyReport = async (req, res) => {
-  try {
-    const weeksBack = req.query.week === "last" ? 1 : 0;
-    const report = await buildWeeklyReport(req.seller._id, weeksBack);
-    const seller = await Seller.findById(req.seller._id).select("weeklyReportEmail");
-
-    res.json({ ...report, emailOn: !!(seller && seller.weeklyReportEmail) });
-  } catch (err) {
-    console.error("getWeeklyReport error:", err.message);
-    res.status(500).json({ error: "Failed to load your weekly report" });
-  }
 };
 
 // ── PUT /api/analytics/weekly-report/email  body: { on: true | false } ──
@@ -469,7 +443,6 @@ module.exports = {
   trackStoreVisit,
   trackProductClick,
   getDashboardOverview,
-  getWeeklyReport,
   setWeeklyReportEmail,
   buildWeeklyReport,
   getWeekRange,

@@ -2,10 +2,10 @@ import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, useLocation } from "react-router-dom";
 import { getDashboardOverview, getVerificationStatus } from "../api/api";
-import AnalyticsSection from "./AnalyticsSection";
+import DashboardStats from "./DashboardStats";
 import SalesChart from "./SalesChart";
 import PeriodPicker, { PERIODS } from "./PeriodPicker";
-import WeeklyReportCard from "./WeeklyReportCard";
+import WeeklyEmailToggle from "./WeeklyEmailToggle";
 import VerifyModal from "./VerifyModal";
 import styles from "./DashboardPage.module.css";
 
@@ -44,6 +44,7 @@ const DashboardPage = () => {
 
     // loads again whenever the period changes. A slow old answer can never replace a newer one
     useEffect(() => {
+        if (!isVerified) return;
         let cancelled = false;
 
         const load = async () => {
@@ -65,7 +66,7 @@ const DashboardPage = () => {
         return () => {
             cancelled = true;
         };
-    }, [period, range, attempt]);
+    }, [isVerified, period, range, attempt]);
 
     // product count and verification progress
     useEffect(() => {
@@ -256,92 +257,84 @@ const DashboardPage = () => {
                 </div>
             ) : null}
 
-            {isVerified ? <WeeklyReportCard /> : null}
-            <PeriodPicker period={period} onChange={setPeriod} onRangeApply={handleRangeApply} />
-
-            {error ? (
-                <div className={styles.card}>
-                    <p className={styles.errorText}>{error}</p>
-                    <button className={styles.retryBtn} onClick={() => setAttempt((n) => n + 1)}>
-                        Try again
-                    </button>
-                </div>
-            ) : null}
-
-            <div className={styles.grid}>
-                <div className={styles.areaShip}>
+            {isVerified ? (
+                <>
                     {overview && overview.toShip > 0 ? (
-                        <div className={`${styles.card} ${styles.shipCard}`}>
-                            <p className={styles.shipNumber}>{overview.toShip}</p>
-                            <p className={styles.shipTitle}>{overview.toShip === 1 ? "order to ship" : "orders to ship"}</p>
-                            <p className={styles.cardText}>
-                                These are paid. Buyers are refunded automatically if an order is not shipped in time.
-                            </p>
-                            <button className={styles.primaryBtn} onClick={() => navigate("/dashboard/inbox")}>
+                        <div className={styles.shipBanner}>
+                            <div className={styles.shipInfo}>
+                                <p className={styles.shipTitle}>
+                                    {overview.toShip} {overview.toShip === 1 ? "order" : "orders"} to ship
+                                </p>
+                                <p className={styles.shipText}>
+                                    Buyers are refunded automatically if an order is not shipped in time.
+                                </p>
+                            </div>
+                            <button className={styles.shipBtn} onClick={() => navigate("/dashboard/inbox")}>
                                 Open orders
                             </button>
                         </div>
-                    ) : (
+                    ) : null}
+
+                    <PeriodPicker period={period} onChange={setPeriod} onRangeApply={handleRangeApply} />
+
+                    {error ? (
                         <div className={styles.card}>
-                            <p className={styles.cardTitle}>{overview ? "All caught up" : "Orders to ship"}</p>
-                            <p className={styles.cardText}>
-                                {overview ? "No paid orders are waiting to ship." : "Checking your orders..."}
-                            </p>
+                            <p className={styles.errorText}>{error}</p>
+                            <button className={styles.retryBtn} onClick={() => setAttempt((n) => n + 1)}>
+                                Try again
+                            </button>
                         </div>
-                    )}
-                </div>
+                    ) : null}
 
-                <div className={styles.areaMoney}>
-                    <AnalyticsSection overview={ready} />
-                </div>
+                    <div className={styles.columns}>
+                        <div className={styles.colMain}>
+                            <DashboardStats overview={ready} periodPhrase={periodPhrase} />
+                            <SalesChart overview={ready} />
+                        </div>
 
-                <div className={styles.areaChart}>
-                    <SalesChart overview={ready} />
-                </div>
+                        <div className={styles.colSide}>
+                            <div className={styles.card}>
+                                <p className={styles.cardTitle}>Best-selling products · {periodPhrase}</p>
 
-                <div className={styles.areaBest}>
-                    <div className={styles.card}>
-                        <p className={styles.cardTitle}>Best-selling products · {periodPhrase}</p>
-
-                        {ready && ready.bestSellers.length > 0 ? (
-                            <div className={styles.bestList}>
-                                {ready.bestSellers.map((item, index) => (
-                                    <div key={item.productId || index} className={styles.bestRow}>
-                                        <span className={styles.rank}>{index + 1}</span>
-                                        {item.image ? (
-                                            <img src={item.image} alt={item.name} className={styles.bestImg} />
-                                        ) : (
-                                            <span className={styles.bestImgEmpty} />
-                                        )}
-                                        <div className={styles.bestInfo}>
-                                            <p className={styles.bestName}>{item.name}</p>
-                                            <p className={styles.bestMeta}>{item.units} sold</p>
-                                        </div>
-                                        <p className={styles.bestRevenue}>{naira(item.revenue)}</p>
+                                {ready && ready.bestSellers.length > 0 ? (
+                                    <div className={styles.bestList}>
+                                        {ready.bestSellers.map((item, index) => (
+                                            <div key={item.productId || index} className={styles.bestRow}>
+                                                <span className={styles.rank}>{index + 1}</span>
+                                                {item.image ? (
+                                                    <img src={item.image} alt={item.name} className={styles.bestImg} />
+                                                ) : (
+                                                    <span className={styles.bestImgEmpty} />
+                                                )}
+                                                <div className={styles.bestInfo}>
+                                                    <p className={styles.bestName}>{item.name}</p>
+                                                    <p className={styles.bestMeta}>{item.units} sold</p>
+                                                </div>
+                                                <p className={styles.bestRevenue}>{naira(item.revenue)}</p>
+                                            </div>
+                                        ))}
                                     </div>
-                                ))}
+                                ) : (
+                                    <p className={styles.cardText}>{ready ? "No sales in this period yet." : "Loading..."}</p>
+                                )}
                             </div>
-                        ) : (
-                            <p className={styles.cardText}>{ready ? "No sales in this period yet." : "Loading..."}</p>
-                        )}
-                    </div>
-                </div>
 
-                {isVerified ? (
-                    <div className={styles.areaLink}>
-                        <div className={styles.card}>
-                            <p className={styles.cardTitle}>Your store link</p>
-                            <div className={styles.linkRow}>
-                                <p className={styles.linkText}>{storeLink}</p>
-                                <button className={styles.copyBtn} onClick={handleCopyLink}>
-                                    {copied ? "Copied" : "Copy"}
-                                </button>
+                            <div className={styles.card}>
+                                <p className={styles.cardTitle}>Your store link</p>
+                                <div className={styles.linkRow}>
+                                    <p className={styles.linkText}>{storeLink}</p>
+                                    <button className={styles.copyBtn} onClick={handleCopyLink}>
+                                        {copied ? "Copied" : "Copy"}
+                                    </button>
+                                </div>
+                                <p className={styles.cardText}>Put this link in your Instagram and WhatsApp bio so buyers can order directly.</p>
                             </div>
-                            <p className={styles.cardText}>Put this link in your Instagram and WhatsApp bio so buyers can order directly.</p>
+
+                            <WeeklyEmailToggle on={overview ? overview.weeklyEmailOn : false} />
                         </div>
                     </div>
-                ) : null}
-            </div>
+                </>
+            ) : null}
         </div>
     );
 };
