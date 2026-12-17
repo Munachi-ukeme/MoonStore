@@ -2,7 +2,11 @@ import styles from "./DashboardStats.module.css";
 
 const naira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
 
-const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+// a missing count shows as 0, never as "undefined"
+const plural = (count, one, many) => {
+    const n = Number(count) || 0;
+    return `${n} ${n === 1 ? one : many}`;
+};
 
 // the money and the three numbers a seller checks first. "overview" is null while loading
 const DashboardStats = ({ overview, periodPhrase }) => {

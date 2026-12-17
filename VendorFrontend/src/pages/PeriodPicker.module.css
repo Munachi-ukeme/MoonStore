@@ -1,51 +1,56 @@
-/* one row of chips. On a small phone it scrolls sideways instead of wrapping */
-.row {
+.wrapper {
   display: flex;
+  flex-direction: column;
   gap: var(--space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 2px 0;
 }
 
-.row::-webkit-scrollbar {
-  display: none;
-}
-
-.chip {
-  flex-shrink: 0;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+/* phones show a dropdown, tablets and desktops show the buttons */
+.select {
+  width: 100%;
+  padding: 12px var(--space-2);
   background: var(--surface);
-  color: var(--muted);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   font-family: inherit;
-  font-size: var(--fs-sm);
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.chip:hover {
-  color: var(--ink);
+.select:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
 }
 
-.chipActive,
-.chipActive:hover {
+.row {
+  display: none;
+}
+
+.chip {
+  padding: 8px 14px;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chipActive {
+  background: var(--brand);
   border-color: var(--brand);
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-
-.wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  color: #fff;
 }
 
 .dates {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--space-2);
+  gap: var(--space-1);
   padding: var(--space-2);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -56,8 +61,8 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  flex: 1;
-  min-width: 140px;
+  flex: 1 1 140px;
+  min-width: 0;
 }
 
 .dateLabel {
@@ -66,38 +71,27 @@
   color: var(--muted);
 }
 
-/* 16px stops iPhones from zooming into the page when a box is tapped */
 .dateInput {
   width: 100%;
-  padding: 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  padding: 10px 12px;
   background: var(--surface);
   color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
   font-family: inherit;
   font-size: 16px;
-  box-sizing: border-box;
-  outline: none;
-}
-
-.dateInput:focus {
-  border-color: var(--brand);
 }
 
 .applyBtn {
-  padding: 11px 24px;
-  border: none;
-  border-radius: 10px;
+  padding: 11px 20px;
   background: var(--brand);
   color: #fff;
+  border: none;
+  border-radius: 10px;
   font-family: inherit;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
   font-weight: 600;
   cursor: pointer;
-}
-
-.applyBtn:hover {
-  background: var(--brand-dark);
 }
 
 .message {
@@ -105,4 +99,16 @@
   margin: 0;
   font-size: var(--fs-sm);
   color: var(--danger);
+}
+
+@media (min-width: 640px) {
+  .select {
+    display: none;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }

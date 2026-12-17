@@ -67,6 +67,19 @@ const PeriodPicker = ({ period, onChange, onRangeApply }) => {
 
     return (
         <div className={styles.wrapper}>
+            <select
+                className={styles.select}
+                value={open ? "custom" : period}
+                onChange={(e) => handleChip(e.target.value)}
+                aria-label="Choose a period"
+            >
+                {PERIODS.map((item) => (
+                    <option key={item.value} value={item.value}>
+                        {item.label}
+                    </option>
+                ))}
+            </select>
+
             <div className={styles.row} role="group" aria-label="Choose a period">
                 {PERIODS.map((item) => {
                     const active = open ? item.value === "custom" : item.value === period;
