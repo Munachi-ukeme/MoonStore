@@ -1,4 +1,3 @@
-
 import { useNavigate } from "react-router-dom";
 import styles from "./PrivacyPolicy.module.css";
 
@@ -26,7 +25,7 @@ const PrivacyPolicy = () => {
 
             <div className={styles.content}>
                 <h1 className={styles.title}>Privacy Policy</h1>
-                <p className={styles.updated}>Last updated: November 2026</p>
+                <p className={styles.updated}>Last updated: December 2026</p>
 
                 <p className={styles.intro}>
                     MoonStore is committed to protecting your privacy.
@@ -67,9 +66,11 @@ const PrivacyPolicy = () => {
                         Payments made through MoonStore's official
                         payment process are handled through EscrowPay
                         and its banking partner, Rubies Microfinance
-                        Bank Limited. Rubies Microfinance Bank holds
-                        the escrow funds, which are released according
-                        to the applicable escrow process.
+                        Bank Limited. Your payment is held by Rubies
+                        Microfinance Bank, licensed by the Central
+                        Bank of Nigeria, and released to the seller
+                        once you confirm delivery. EscrowPay is not
+                        a bank and does not hold your money.
                     </p>
                 </div>
 
@@ -108,6 +109,14 @@ const PrivacyPolicy = () => {
                         theirs to support refunds to the bank account
                         used to make a payment when a refund is
                         necessary.
+                    </p>
+
+                    <p className={styles.sectionText}>
+                        This identity verification is carried out
+                        by third parties (EscrowPay and its
+                        verification provider), not by MoonStore.
+                        By continuing, you agree that your identity
+                        details are shared with them for this purpose.
                     </p>
 
                     <p className={styles.sectionText}>
@@ -173,6 +182,12 @@ const PrivacyPolicy = () => {
                         information, send delivery PINs and other
                         notifications, and handle reported issues
                         or disputes.
+                    </p>
+
+                    <p className={styles.sectionText}>
+                        A payment fee is added when a Buyer pays. It is
+                        charged by our payment partner, is shown before
+                        the Buyer pays, and is not refundable.
                     </p>
 
                     <p className={styles.sectionText}>
@@ -307,7 +322,10 @@ const PrivacyPolicy = () => {
                     <p className={styles.sectionText}>
                         MoonStore works with third-party service
                         providers to operate the platform and
-                        provide its features. These include:
+                        provide its features. Identity verification
+                        and the holding of payment funds are carried
+                        out by third parties, not by MoonStore.
+                        These providers include:
                     </p>
 
                     <p className={styles.sectionText}>
@@ -315,13 +333,15 @@ const PrivacyPolicy = () => {
                             EscrowPay and Rubies Microfinance Bank
                             Limited:
                         </strong>{" "}
-                        EscrowPay facilitates the escrow payment
-                        process and related identity verification.
-                        Its banking partner, Rubies Microfinance
-                        Bank Limited, a microfinance bank licensed
-                        by the Central Bank of Nigeria (CBN), holds
-                        the escrow funds. Funds are released
-                        according to the applicable escrow process.
+                        EscrowPay arranges the escrow payment
+                        process and carries out related identity
+                        verification. EscrowPay is not a bank and
+                        does not hold your money. Rubies
+                        Microfinance Bank Limited, a microfinance
+                        bank licensed by the Central Bank of
+                        Nigeria (CBN), holds the funds until they
+                        are released to the seller once the buyer
+                        confirms delivery, or refunded.
                     </p>
 
                     <p className={styles.sectionText}>

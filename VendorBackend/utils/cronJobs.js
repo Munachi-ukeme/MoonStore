@@ -12,6 +12,7 @@ const { deleteSellerData, recordSellerEvent } = require("./sellerLifecycle");
 const { hasActiveEscrow } = require("./hasActiveEscrow");
 const { retryRelease, retryRefund, retryPayout } = require("./escrowpay");
 const { getFullAmountMinor, releaseFunds, refundFunds, payoutToSeller } = require("./escrowActions");
+const { sendWeeklyReports } = require("./weeklyReportJob");
 const { SHIP_DEADLINE_HOURS, UNPAID_EXPIRY_HOURS } = require("./orderConfig");
 const {
     sendLowStockEmail,
@@ -452,6 +453,14 @@ const startCronJobs = () => {
             console.error("Release reminder cron failed:", err.message);
         }
     });
+    // It runs hourly so a server restart on Monday morning cannot make a seller miss it
+    cron.schedule("30 8-20 * * 1", async () => {
+        try {
+            await sendWeeklyReports();
+        } catch (err) {
+            console.error("Weekly report cron failed:", err.message);
+        }
+    }, { timezone: "Africa/Lagos" });
 
     console.log("Cron jobs started.");
 };

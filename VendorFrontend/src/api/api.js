@@ -1156,3 +1156,36 @@ export const refreshPaymentDetails = async (conversationId, sessionId) => {
     return { error: err.message || "Could not get new payment details" };
   }
 };
+
+
+export const getWeeklyReport = async (week) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/analytics/weekly-report?week=${week === "last" ? "last" : "this"}`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json().catch(() => null);
+
+    if (!json) return { error: "The server did not answer properly. Please try again in a moment." };
+    if (!res.ok) return { error: json.error || json.message || "Could not load your weekly report" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not load your weekly report" };
+  }
+};
+
+export const setWeeklyReportEmail = async (on) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/analytics/weekly-report/email`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify({ on }),
+    });
+    const json = await res.json().catch(() => null);
+
+    if (!json) return { error: "The server did not answer properly. Please try again in a moment." };
+    if (!res.ok) return { error: json.error || json.message || "Could not save your choice" };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not save your choice" };
+  }
+};

@@ -273,6 +273,8 @@ const conversationSchema = new mongoose.Schema(
             default: 0,
         },
 
+        payoutCompletedAt: { type: Date, default: null },
+
         // reminder sent to the buyer before the automatic payout
         releaseReminderSentAt: {
             type: Date,

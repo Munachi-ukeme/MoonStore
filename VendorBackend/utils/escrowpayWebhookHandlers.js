@@ -157,7 +157,7 @@ const handlePayoutCompleted = async (event) => {
     // claim it in one database step, so a repeated webhook cannot post the message twice
     const claim = await Conversation.updateOne(
         { _id: conversation._id, payoutStatus: { $ne: "completed" } },
-        { $set: { payoutStatus: "completed", payoutRetryPending: false } }
+        { $set: { payoutStatus: "completed", payoutRetryPending: false, payoutCompletedAt: new Date() } }
     );
 
     if (getModifiedCount(claim) !== 1) return;

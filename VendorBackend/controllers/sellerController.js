@@ -1,16 +1,10 @@
 const Seller = require("../models/Seller");
-const Product = require("../models/Product");
-const Category = require("../models/Category");
 const ExitSurvey = require("../models/ExitSurvey");
 const bcrypt = require("bcryptjs");
 const Conversation = require("../models/Conversation");
-const Message = require("../models/Message");
-const OrderReview = require("../models/OrderReview");
-const SellerEvent = require("../models/SellerEvent");
 const { sendBankChangedEmail } = require("../utils/mailer")
 const { EXIT_REASONS } = require("../utils/exitReasons");
 const { createPayoutAccount, resolveBankAccount } = require("../utils/escrowpay");
-const { cloudinary } = require("../middleware/upload");
 
 // fields the browser must never receive
 const SAFE_SELECT = "-password -resetPasswordToken -resetPasswordExpires -escrowPayMerchantRef -payoutAccountId -buyerEmails";
@@ -190,79 +184,7 @@ const updateDeliveryOptions = async (req, res) => {
   }
 };
 
-const retryPayoutSetup = async (req, res) => {
-  try {
-    const seller = await Seller.findById(req.seller._id);
 
-    if (!seller) {
-      return res.status(404).json({ message: "Seller not found" });
-    }
-
-    if (seller.onboardingStatus === "completed") {
-      return res.status(400).json({ message: "Your payout setup is already complete" });
-    }
-
-    if (!seller.escrowPayMerchantRef) {
-      return res.status(400).json({
-        message: "Your identity verification was not completed. Please contact MoonStore support.",
-      });
-    }
-
-    const bank = seller.bankDetails || {};
-    if (!bank.accountNumber || !bank.bankCode) {
-      return res.status(400).json({ message: "Your bank details are missing. Please contact MoonStore support." });
-    }
-
-    const payoutResult = await createPayoutAccount({
-      ownerType: "party",
-      ownerId: seller.escrowPayMerchantRef,
-      bankCode: bank.bankCode,
-      accountNumber: bank.accountNumber,
-      isDefault: true,
-    });
-    const payoutData = payoutResult.data && payoutResult.data.data;
-
-    if (payoutResult.status === 409) {
-      return res.status(409).json({
-        message: "This bank account is already linked to another MoonStore store. Change your bank account, or contact MoonStore support.",
-      });
-    }
-
-    if (
-      payoutResult.status === 422 &&
-      payoutResult.data &&
-      payoutResult.data.detail &&
-      payoutResult.data.detail.code === "account_name_mismatch"
-    ) {
-      return res.status(422).json({
-        message: "The account name does not match the name on your NIN. Use a bank account in your own name.",
-      });
-    }
-
-    if (
-      !payoutResult.ok ||
-      !payoutData ||
-      !payoutData.id ||
-      payoutData.status !== "verified" ||
-      payoutData.payout_eligible !== true
-    ) {
-      console.error("Payout setup failed:", payoutResult.status, JSON.stringify(payoutResult.data));
-      return res.status(500).json({
-        message: "We couldn't set up your payout account right now. Please try again shortly.",
-      });
-    }
-
-    seller.payoutAccountId = payoutData.id;
-    seller.onboardingStatus = "completed";
-    seller.subaccountVerified = true;
-    await seller.save();
-
-    res.json({ message: "Payout setup complete" });
-  } catch (err) {
-    console.error("Payout setup error:", err.message);
-    res.status(500).json({ message: "Something went wrong. Please try again." });
-  }
-};
 
 const BANK_CHANGE_WAIT_HOURS = 24;
 
@@ -409,4 +331,4 @@ const changeBankAccount = async (req, res) => {
   }
 };
 
-module.exports = { deleteSeller, changePassword, getMe, updateDeliveryOptions, retryPayoutSetup, changeBankAccount };
+module.exports = { deleteSeller, changePassword, getMe, updateDeliveryOptions, changeBankAccount };

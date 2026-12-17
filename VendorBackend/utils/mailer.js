@@ -475,6 +475,65 @@ const sendBankChangedEmail = async (email, businessName, bankName, lastFour) => 
   }
 };
 
+
+const formatNaira = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
+
+const formatReportDay = (dateKey) => {
+  return new Date(`${dateKey}T00:00:00Z`).toLocaleDateString("en-NG", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+};
+
+const sendWeeklyReportEmail = async (sellerEmail, sellerBusinessName, report) => {
+  try {
+    const weekLabel = `${formatReportDay(report.weekStart)} to ${formatReportDay(report.weekEnd)}`;
+
+    const bestSellerLine = report.bestSeller
+      ? `<p style="margin:12px 0 0 0;font-size:14px;color:#1c1830;">Best seller: <strong>${escapeHtml(report.bestSeller.name)}</strong> (${escapeHtml(report.bestSeller.units)} sold)</p>`
+      : "";
+
+    await resend.emails.send({
+      from: "MoonStore <noreply@moonstore.ng>",
+      to: sellerEmail,
+      subject: `Your MoonStore week: ${weekLabel}`,
+      html: `
+        <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
+          <h2 style="color: #6c47ff;">Your week on MoonStore</h2>
+          <p style="color:#6b6880;font-size:13px;margin-top:-8px;">${escapeHtml(sellerBusinessName)} · ${escapeHtml(weekLabel)}</p>
+
+          <div style="background:#f1edff;border-radius:12px;padding:16px;margin:16px 0;">
+            <p style="margin:0;font-size:13px;color:#6b6880;">Paid to your bank</p>
+            <p style="margin:4px 0 0 0;font-size:24px;font-weight:bold;color:#1c1830;">${escapeHtml(formatNaira(report.paidToBank))}</p>
+            <p style="margin:12px 0 0 0;font-size:13px;color:#6b6880;">Held in escrow, waiting for delivery</p>
+            <p style="margin:4px 0 0 0;font-size:18px;font-weight:bold;color:#1c1830;">${escapeHtml(formatNaira(report.heldInEscrow))}</p>
+          </div>
+
+          <p style="margin:0;font-size:14px;color:#1c1830;">
+            Visitors: <strong>${escapeHtml(report.visitors)}</strong> ·
+            Orders: <strong>${escapeHtml(report.orders)}</strong> ·
+            Conversion: <strong>${escapeHtml(report.conversion)}%</strong>
+          </p>
+          ${bestSellerLine}
+
+          <p style="margin:16px 0;font-size:14px;color:#1c1830;">${escapeHtml(report.message)}</p>
+
+          <a href="${process.env.FRONTEND_URL}/dashboard"
+            style="display:inline-block;padding:12px 22px;background:#6c47ff;color:#fff;border-radius:10px;text-decoration:none;font-weight:bold;">
+            Open my dashboard
+          </a>
+
+          <p style="color:#9ca3af;font-size:12px;margin-top:24px;">You can turn this email off any time on your dashboard.</p>
+          <p style="color:#9ca3af;font-size:12px;margin-top:8px;">MoonStore: Buy with Greater Confidence. Sell with Less Stress.</p>
+        </div>
+      `,
+    });
+  } catch (err) {
+    console.error("Weekly report email error:", err.message);
+  }
+};
+
 module.exports = {
   escapeHtml,
   resend,
@@ -497,4 +556,5 @@ module.exports = {
   sendSellerDisputeWarningEmail,
   sendBuyerBlockedEmail,
   sendBankChangedEmail,
+  sendWeeklyReportEmail
 };

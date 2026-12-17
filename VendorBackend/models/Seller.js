@@ -165,6 +165,9 @@ const sellerSchema = new mongoose.Schema(
             default: null 
         },
 
+        weeklyReportEmail: { type: Boolean, default: false },
+weeklyReportLastSent: { type: String, default: "" },
+
         verifyAttempts: { type: Number, default: 0 },
         
         verifyAttemptsDate: { type: String, default: "" },

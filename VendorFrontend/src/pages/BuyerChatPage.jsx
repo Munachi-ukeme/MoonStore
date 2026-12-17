@@ -893,6 +893,10 @@ const BuyerChatPage = () => {
                     <p className={styles.fundsWording}>{FUNDS_WORDING}</p>
                 )}
 
+                <Link to="/refundrules" className={styles.rulesLink}>
+                    How refunds and disputes work
+                </Link>
+
                 <details className={styles.transferBox} open={!hostedUrl}>
                     <summary className={styles.transferSummary}>See the EscrowPay account details to transfer to</summary>
 

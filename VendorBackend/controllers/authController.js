@@ -4,7 +4,6 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
-const crypto = require("crypto");
 const PendingSignup = require("../models/PendingSignup");
 
 
@@ -17,7 +16,6 @@ const generateSlug = (businessName) => {
     .replace(/\s+/g, "-");
 };
 
-// REGISTER SELLER — final step, password already hashed at step 1
 // POST /api/auth/register
 // const registerSeller = async (req, res) => {
 //   try {
@@ -545,4 +543,6 @@ module.exports = {
   loginSeller,
   resetPassword,
   forgotPassword,
+  requestSignupConfirmation,
+  confirmSignup,
 };

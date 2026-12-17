@@ -5,6 +5,7 @@ import { getDashboardOverview, getVerificationStatus } from "../api/api";
 import AnalyticsSection from "./AnalyticsSection";
 import SalesChart from "./SalesChart";
 import PeriodPicker, { PERIODS } from "./PeriodPicker";
+import WeeklyReportCard from "./WeeklyReportCard";
 import VerifyModal from "./VerifyModal";
 import styles from "./DashboardPage.module.css";
 
@@ -255,6 +256,7 @@ const DashboardPage = () => {
                 </div>
             ) : null}
 
+            {isVerified ? <WeeklyReportCard /> : null}
             <PeriodPicker period={period} onChange={setPeriod} onRangeApply={handleRangeApply} />
 
             {error ? (

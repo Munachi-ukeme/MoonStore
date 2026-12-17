@@ -139,8 +139,7 @@ const cleanList = (value) => {
 };
 
 
-// ── POST /api/chat/start ──
-// buyer clicks Order Now — creates the conversation and sends first messages
+// ── POST /api/chat/start ─
 
 const startConversation = async (req, res) => {
     try {
