@@ -1,4 +1,4 @@
-const { onboardParty, createPayoutAccount, resolveBankAccount } = require("../utils/escrowpay");
+const { onboardParty, createPayoutAccount, resolveBankAccount, findPartyByExternalReference} = require("../utils/escrowpay");
 const { describeOnboardingError } = require("../utils/escrowErrors");
 const { sendAdminAlertEmail } = require("../utils/mailer");
 const Seller = require("../models/Seller");
@@ -8,7 +8,6 @@ const {
   MAX_VERIFY_ATTEMPTS_PER_DAY,
 } = require("../utils/storeStatus");
 
-// today's date in Lagos (UTC+1, no daylight saving), e.g. "2026-12-16"
 const lagosToday = () => new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10);
 
 const sellerPayload = (seller) => ({
@@ -148,6 +147,21 @@ const startVerification = async (req, res) => {
         externalReference: seller._id.toString(),
       });
 
+      let onboardData = onboardResult.data && onboardResult.data.data;
+
+      // if the NIN check passed earlier but we never saved it (a crash), EscrowPay answers 409.
+      // The person is found again by our own seller id, so the seller is not stuck and not charged again.
+      if (!onboardResult.ok && onboardResult.status === 409) {
+        const existingParty = await findPartyByExternalReference(seller._id.toString());
+        if (existingParty && existingParty.id) {
+          onboardData = {
+            party: { id: existingParty.id },
+            identity: { verification_status: "verified" },
+          };
+          onboardResult.ok = true;
+        }
+      }
+
       if (!onboardResult.ok) {
         const failure = describeOnboardingError(onboardResult.data);
 
@@ -161,7 +175,7 @@ const startVerification = async (req, res) => {
         return res.status(failure.status).json({ message: failure.message });
       }
 
-      const partyData = onboardResult.data.data;
+      const partyData = onboardData;
 
       if (
         !partyData ||

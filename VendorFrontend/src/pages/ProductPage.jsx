@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { trackProductClick, trackStoreVisit, getProduct, getStore, getProductReviews } from "../api/api";
 import { getOrCreateSessionId } from "../utils/session";
 import Navbar from "../buyerComponent/Navbar";
+import PreviewBanner from "../pages/PreviewBanner";
 import styles from "./ProductPage.module.css";
 
 const TRAY_KEY = (slug) => `moonstore_order_${slug}`;
@@ -61,11 +62,14 @@ const ProductPage = () => {
                 return;
             }
             setStore(storeData.store);
-            trackStoreVisit({
-                sellerId: storeData.store._id,
-                sessionId: getOrCreateSessionId(),
-                referrer: document.referrer || "",
-            });
+            // the owner looking at their own preview is not a visit
+            if (!storeData.store.preview) {
+                trackStoreVisit({
+                    sellerId: storeData.store._id,
+                    sessionId: getOrCreateSessionId(),
+                    referrer: document.referrer || "",
+                });
+            }
             setProduct(productData.product);
             setDeliveryZones(storeData.store.deliveryOptions || []);
 
@@ -274,6 +278,7 @@ const ProductPage = () => {
     }
 
     const missingChoice = getMissingChoice();
+    const isPreview = !!store?.preview;
     const deliveryFee = selectedZone ? selectedZone.price : 0;
     const total = product.price * quantity + deliveryFee;
     const showLowStock =
@@ -281,6 +286,7 @@ const ProductPage = () => {
 
     return (
         <div className={styles.page}>
+            {isPreview ? <PreviewBanner /> : null}
             <Navbar store={store} compact />
 
             <div className={styles.main}>
@@ -461,7 +467,11 @@ const ProductPage = () => {
                         </div>
 
                         <div className={styles.actionBar}>
-                            {missingChoice ? <p className={styles.missingHint}>{missingChoice}</p> : null}
+                            {isPreview ? (
+                                <p className={styles.missingHint}>Preview only. Buyers can order once your store opens.</p>
+                            ) : missingChoice ? (
+                                <p className={styles.missingHint}>{missingChoice}</p>
+                            ) : null}
 
                             <div className={styles.actionRow}>
                                 <div className={styles.totalBlock}>
@@ -475,7 +485,7 @@ const ProductPage = () => {
                                 <button
                                     className={addedToTray ? `${styles.orderBtn} ${styles.addedBtn}` : styles.orderBtn}
                                     onClick={handleAddToOrder}
-                                    disabled={!product.inStock || addedToTray || missingChoice !== ""}
+                                    disabled={!product.inStock || addedToTray || isPreview || missingChoice !== ""}
                                 >
                                     {addedToTray ? "✓ Added" : "Add to Cart"}
                                 </button>

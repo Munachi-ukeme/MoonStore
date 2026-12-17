@@ -17,7 +17,6 @@ export const NAV_ITEMS = [
         to: "/dashboard",
         Icon: IoHomeOutline,
         ActiveIcon: IoHome,
-        needsPayout: false,
         isActive: (path) => path === "/dashboard",
     },
     {
@@ -26,7 +25,6 @@ export const NAV_ITEMS = [
         to: "/dashboard/inbox",
         Icon: IoReceiptOutline,
         ActiveIcon: IoReceipt,
-        needsPayout: false,
         isActive: (path) => path.startsWith("/dashboard/inbox") || path.startsWith("/dashboard/chat"),
     },
     {
@@ -35,7 +33,6 @@ export const NAV_ITEMS = [
         to: "/dashboard/products",
         Icon: IoShirtOutline,
         ActiveIcon: IoShirt,
-        needsPayout: true,
         isActive: (path) => path.startsWith("/dashboard/products"),
     },
     {
@@ -44,7 +41,6 @@ export const NAV_ITEMS = [
         to: "/dashboard/settings",
         Icon: IoSettingsOutline,
         ActiveIcon: IoSettings,
-        needsPayout: false,
         isActive: (path) => path.startsWith("/dashboard/settings"),
     },
 ];

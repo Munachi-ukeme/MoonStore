@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { getStore, trackStoreVisit, getStoreReviewSummary } from "../api/api";
 import { getOrCreateSessionId, getSavedEmail, wasPopupDismissed } from "../utils/session";
 import Navbar from "../buyerComponent/Navbar";
+import PreviewBanner from "../pages/PreviewBanner";
 import HeroSection from "../buyerComponent/HeroSection";
 import CategoryTabs from "../buyerComponent/CategoryTabs";
 import ProductGrid from "../buyerComponent/ProductGrid";
@@ -30,6 +31,7 @@ const StorePage = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [errorStatus, setErrorStatus] = useState(null);
+    const [errorCode, setErrorCode] = useState(null);
     const [showEmailPopup, setShowEmailPopup] = useState(false);
     const [activeCategory, setActiveCategory] = useState("all");
     // a search sent from another page (for example a product page) arrives as ?search=word
@@ -38,6 +40,7 @@ const StorePage = () => {
 
     const loadStore = useCallback(async () => {
         setError(null);
+        setErrorCode(null);
         setLoading(true);
 
         try {
@@ -61,14 +64,18 @@ const StorePage = () => {
         if (data.error) {
             setError(data.error);
             setErrorStatus(data.status);
+            setErrorCode(data.code || null);
             setLoading(false);
             return;
         }
 
-        try {
-            localStorage.setItem(getCacheKey(slug), JSON.stringify({ data, timestamp: Date.now() }));
-        } catch {
-            // ignore
+        // a seller's own preview is never saved, so it cannot linger after the store opens
+        if (!data.store?.preview) {
+            try {
+                localStorage.setItem(getCacheKey(slug), JSON.stringify({ data, timestamp: Date.now() }));
+            } catch {
+                // ignore
+            }
         }
 
         setStore(data.store);
@@ -76,7 +83,8 @@ const StorePage = () => {
         setCategories(data.categories);
         setLoading(false);
 
-        if (data.store && data.store._id) {
+        // the owner looking at their own preview is not a visit
+        if (data.store && data.store._id && !data.store.preview) {
             trackStoreVisit({
                 sellerId: data.store._id,
                 sessionId: getOrCreateSessionId(),
@@ -165,6 +173,15 @@ const StorePage = () => {
             );
         }
 
+        if (errorStatus === 403 && errorCode === "STORE_NOT_OPEN") {
+            return (
+                <div className={styles.blankState}>
+                    <p className={styles.blankTitle}>This store is not open yet</p>
+                    <p className={styles.blankText}>The seller is still setting it up. Please check back soon.</p>
+                </div>
+            );
+        }
+
         if (errorStatus === 403) {
             return (
                 <div className={styles.blankState}>
@@ -186,6 +203,7 @@ const StorePage = () => {
 
     return (
         <div className={styles.container}>
+            {store?.preview ? <PreviewBanner /> : null}
             <Navbar store={store} rating={storeRating} searchTerm={searchTerm} onSearchChange={handleSearchChange} />
             <HeroSection store={store} />
 

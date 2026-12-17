@@ -194,7 +194,9 @@ export const checkSystemStatus = async () => {
 // ================= PAYMENTS =================
 export const getBanks = async () => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/banks`);
+    const res = await fetchWithTimeout(`${BASE_URL}/banks`, {
+      headers: getAuthHeaders(),
+    });
     const json = await res.json();
     if (!res.ok) return { error: json.message || "Could not load banks" };
     return json;
@@ -207,6 +209,7 @@ export const verifyAccount = async (accountNumber, bankCode) => {
   try {
     const res = await fetchWithTimeout(`${BASE_URL}/banks/resolve`, {
       method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
       body: JSON.stringify({ accountNumber, bankCode }),
     });
     const json = await res.json();
@@ -216,7 +219,6 @@ export const verifyAccount = async (accountNumber, bankCode) => {
     return { error: err.message || "Could not verify account. Please try again." };
   }
 };
-
 
 
 export const verifyBuyerIdentity = async (conversationId, sessionId, payload) => {
@@ -269,9 +271,15 @@ export const markOrderShipped = async (conversationId, riderName, riderPhone, pa
 // ================= PUBLIC (BUYER & STORE) =================
 export const getStore = async (slug) => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/store/${slug}`);
+    const res = await fetchWithTimeout(`${BASE_URL}/store/${slug}`,{
+      headers: getAuthHeaders(),
+    });
     const json = await res.json();
-    if (!res.ok) return { error: json.message || "Store not found", status: res.status };
+    if (!res.ok) return {
+      error: json.message || "Store not found",
+      status: res.status,
+      code: json.code
+    };
     return json;
   } catch (err) {
     return { error: err.message || "Something went wrong." };
@@ -280,9 +288,15 @@ export const getStore = async (slug) => {
 
 export const getProduct = async (slug, productSlug) => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/store/${slug}/${productSlug}`);
+    const res = await fetchWithTimeout(`${BASE_URL}/store/${slug}/${productSlug}`,{
+      headers: getAuthHeaders(),
+    });
     const json = await res.json();
-    if (!res.ok) return { error: json.message || "Product not found" };
+    if (!res.ok) return {
+      error: json.message || "Product not found",
+      status: res.status,
+      code: json.code
+    };
     return json;
   } catch (err) {
     return { error: err.message || "Something went wrong." };
@@ -1112,26 +1126,13 @@ export const updateDeliveryOptions = async (options) => {
 };
 
 
-export const retryPayoutSetup = async () => {
-  try {
-    const res = await fetchWithTimeout(`${BASE_URL}/seller/retry-payout-setup`, {
-      method: "POST",
-      headers: getAuthHeaders(),
-    });
-    const json = await res.json();
-    if (!res.ok) return { error: json.message || "Could not finish payout setup." };
-    return json;
-  } catch (err) {
-    return { error: err.message || "Could not finish payout setup." };
-  }
-};
 
-export const changeBankAccount = async (accountNumber, bankCode, bankName) => {
+export const changeBankAccount = async (password, accountNumber, bankCode, bankName) => {
   try {
     const res = await fetchWithTimeout(`${BASE_URL}/seller/bank-account`, {
       method: "PUT",
       headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ accountNumber, bankCode, bankName }),
+      body: JSON.stringify({ password, accountNumber, bankCode, bankName }),
     });
     const json = await res.json();
     if (!res.ok) return { error: json.message || "Could not change bank account." };

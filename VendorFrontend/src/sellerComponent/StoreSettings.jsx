@@ -10,7 +10,6 @@ import {
     IoChatbubbleEllipsesOutline,
     IoTrashOutline,
     IoCardOutline,
-    IoWalletOutline,
     IoChevronForward,
     IoChevronBack,
 } from "react-icons/io5";
@@ -18,7 +17,6 @@ import {
     updateStoreSettings,
     deleteSellerAccount,
     updateDeliveryOptions,
-    retryPayoutSetup,
     getBanks,
     verifyAccount,
     changeBankAccount,
@@ -30,7 +28,7 @@ import styles from "./StoreSettings.module.css";
 const SECTION_TITLES = {
     store: "Store settings",
     delivery: "Delivery options",
-    bank: "Change bank account",
+    bank: "Bank account",
     password: "Change password",
     installApp: "Install app",
     delete: "Delete account",
@@ -116,13 +114,13 @@ const StoreSettings = () => {
     const [banner, setBanner] = useState(null);
     const [loading, setLoading] = useState(false);
 
-    // payout and bank
-    const [payoutBusy, setPayoutBusy] = useState(false);
+    // bank account (verified sellers only)
     const [banks, setBanks] = useState([]);
     const [bankLoading, setBankLoading] = useState(false);
     const [bankCode, setBankCode] = useState("");
     const [bankName, setBankName] = useState("");
     const [accountNumber, setAccountNumber] = useState("");
+    const [bankPassword, setBankPassword] = useState("");
     const [resolvedName, setResolvedName] = useState("");
     const [accountError, setAccountError] = useState("");
     const [resolving, setResolving] = useState(false);
@@ -141,7 +139,6 @@ const StoreSettings = () => {
     const [exitReason, setExitReason] = useState("");
 
     const current = activeSection || "store";
-    const isPending = seller?.onboardingStatus === "pending";
 
     useEffect(() => {
         if (!seller) return;
@@ -223,7 +220,6 @@ const StoreSettings = () => {
         setPopup(null);
 
         if (after === "back") goBack();
-        if (after === "reload") window.location.reload();
     };
 
     const handleSave = async () => {
@@ -272,19 +268,6 @@ const StoreSettings = () => {
 
     const handleRemoveZone = (index) => {
         setDeliveryZones((prev) => prev.filter((_, i) => i !== index));
-    };
-
-    const handleRetryPayout = async () => {
-        setPayoutBusy(true);
-        const data = await retryPayoutSetup();
-        setPayoutBusy(false);
-
-        if (data?.error) {
-            showPopup("Payout setup not finished", data.error);
-            return;
-        }
-
-        showPopup("Payout setup complete", "You can now add products.", "reload");
     };
 
     const handleSaveDelivery = async () => {
@@ -343,20 +326,29 @@ const StoreSettings = () => {
             return;
         }
 
+        if (!bankPassword) {
+            showPopup("One more step", "Enter your password to confirm the change.");
+            return;
+        }
+
         setBankSaving(true);
-        const data = await changeBankAccount(accountNumber, bankCode, bankName);
+        const data = await changeBankAccount(bankPassword, accountNumber, bankCode, bankName);
         setBankSaving(false);
 
         if (data?.error) {
-            showPopup("Bank account not saved", data.error);
+            showPopup("Bank account not changed", data.error);
             return;
         }
 
         updateSeller(data.seller);
-        showPopup("Payout setup complete", "You can now add products.", "reload");
+        setBankPassword("");
+        setAccountNumber("");
+        setBankCode("");
+        setBankName("");
+        showPopup("Saved", "Your payout account is updated. We also sent you an email about it.", "back");
     };
 
-      const closeDeletePopup = () => {
+    const closeDeletePopup = () => {
         setShowDeleteWarning(false);
         setDeletePassword("");
         setExitReason("");
@@ -508,15 +500,22 @@ const StoreSettings = () => {
 
     const renderBank = () => (
         <div className={styles.form}>
+            {seller?.bankDetails?.accountNumber ? (
+                <p className={styles.hint}>
+                    Current account: {seller.bankDetails.bankName || "Bank"} ending in {seller.bankDetails.accountNumber.slice(-4)}
+                    {seller.bankDetails.accountName ? ` (${seller.bankDetails.accountName})` : ""}
+                </p>
+            ) : null}
+
             <p className={styles.hint}>
-                Double-check this is the correct account. Your sales money will be sent here, and MoonStore cannot recover money sent to the wrong account.
+                Double-check the new account. Your sales money will be sent there, and MoonStore cannot recover money sent to the wrong account. Use an account in your own name, exactly as it appears on your NIN.
             </p>
             <p className={styles.hint}>
-                Use a bank account in your own name, exactly as it appears on your NIN. Business accounts or someone else's account will be rejected.
+                You can change it once a day, and only when you have no paid orders waiting to be settled.
             </p>
 
             <div className={styles.field}>
-                <label className={styles.label}>Bank</label>
+                <label className={styles.label}>New bank</label>
                 {bankLoading ? (
                     <p className={styles.hint}>Loading banks...</p>
                 ) : (
@@ -532,23 +531,36 @@ const StoreSettings = () => {
             </div>
 
             <div className={styles.field}>
-                <label className={styles.label}>Account number</label>
+                <label className={styles.label}>New account number</label>
                 <input
                     className={styles.input}
                     type="text"
                     inputMode="numeric"
                     maxLength={10}
+                    autoComplete="off"
                     value={accountNumber}
                     onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))}
                     placeholder="10-digit account number"
                 />
-                {resolving ? <p className={styles.fieldNote}>Checking the account...</p> : null}
+                {resolving ? <p className={styles.hint}>Checking the account...</p> : null}
                 {resolvedName && !resolving ? <p className={styles.fieldOk}>✓ {resolvedName}</p> : null}
                 {accountError ? <p className={styles.fieldBad}>{accountError}</p> : null}
             </div>
 
+            <div className={styles.field}>
+                <label className={styles.label}>Your password</label>
+                <input
+                    className={styles.input}
+                    type="password"
+                    autoComplete="current-password"
+                    value={bankPassword}
+                    onChange={(e) => setBankPassword(e.target.value)}
+                    placeholder="Enter your password to confirm"
+                />
+            </div>
+
             <button className={styles.saveBtn} onClick={handleSaveBank} disabled={bankSaving}>
-                {bankSaving ? "Setting up..." : "Save and finish payout setup"}
+                {bankSaving ? "Saving..." : "Change bank account"}
             </button>
         </div>
     );
@@ -588,19 +600,18 @@ const StoreSettings = () => {
 
     const groups = [
         {
-            label: "Payouts",
-            show: isPending,
-            rows: [
-                { key: "payout", Icon: IoWalletOutline, title: "Finish payout setup", sub: "Your store cannot take orders until this is done", onClick: handleRetryPayout, disabled: payoutBusy },
-                { key: "bank", Icon: IoCardOutline, title: "Change bank account", sub: "Use a different account for payouts", section: "bank" },
-            ],
-        },
-        {
             label: "Your store",
             show: true,
             rows: [
                 { key: "store", Icon: IoStorefrontOutline, title: "Store settings", sub: "Name, logo, banner, address", section: "store" },
                 { key: "delivery", Icon: IoBicycleOutline, title: "Delivery options", sub: "Where you deliver, prices and days", section: "delivery" },
+            ],
+        },
+        {
+            label: "Payouts",
+            show: !!seller?.subaccountVerified,
+            rows: [
+                { key: "bank", Icon: IoCardOutline, title: "Bank account", sub: "Change where your sales money goes", section: "bank" },
             ],
         },
         {

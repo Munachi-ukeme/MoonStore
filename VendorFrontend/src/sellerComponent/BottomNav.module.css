@@ -36,14 +36,6 @@
   font-size: 22px;
 }
 
-.lock {
-  position: absolute;
-  top: -3px;
-  right: -7px;
-  font-size: 10px;
-  color: var(--muted);
-}
-
 .label {
   font-size: var(--fs-xs);
   font-weight: 600;

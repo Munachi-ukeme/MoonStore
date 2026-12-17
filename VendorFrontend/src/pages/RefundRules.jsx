@@ -5,7 +5,9 @@ const SECTIONS = [
     {
         "t": "1. How your payment is protected",
         "p": [
-            "When you pay for an order, MoonStore does not hand the money to the seller straight away. It is held safely by our escrow partner, EscrowPay, until your order is delivered.",
+            "When you pay for an order, MoonStore does not hand the money to the seller straight away.",
+            "Your payment is held by Rubies Microfinance Bank, licensed by the Central Bank of Nigeria, and released to the seller once you confirm delivery.",
+            "The payment is arranged through our partner, EscrowPay. EscrowPay is not a bank and does not hold your money. Your identity is checked once by EscrowPay, a third party, and the bank holds the funds.",
             "The seller is paid only after delivery is confirmed (see section 3). If something goes wrong, the money is still there to protect you."
         ]
     },
@@ -13,7 +15,7 @@ const SECTIONS = [
         "t": "2. The seller must ship within 48 hours",
         "p": [
             "After you pay, the seller has 48 hours to mark your order as shipped.",
-            "If the seller does not ship in time, you are refunded automatically. The escrow service fee is not refunded (see section 8)."
+            "If the seller does not ship in time, you are refunded automatically. The payment fee is not refunded (see section 8)."
         ]
     },
     {
@@ -38,7 +40,7 @@ const SECTIONS = [
             "You can raise a problem only after the order is marked shipped and before the money is released. Sellers can also raise a problem, for example if the buyer cannot be reached or refuses the parcel.",
             "Buyer reasons: item not received, wrong item, damaged item, not as described, other. Seller reasons: buyer unreachable, buyer refused the parcel, wrong address, other.",
             "For “not received” you answer three short questions. Add clear photos as evidence. Photos only, no videos for now.",
-            "The MoonStore team reads both sides and decides by hand. We may release the money to the seller, refund the buyer, or split it fairly. We tell both of you the result."
+            "The MoonStore team reads both sides and decides by hand. EscrowPay and the bank do not decide disputes. We may release the money to the seller, refund the buyer, or split it fairly. We tell both of you the result."
         ]
     },
     {
@@ -59,7 +61,7 @@ const SECTIONS = [
     {
         "t": "8. Fees",
         "p": [
-            "The escrow service fee is paid by the buyer at checkout and is never refunded, whatever the outcome.",
+            "The payment fee is charged by our payment partner when the buyer pays. It is paid by the buyer, is shown before you pay, and is never refunded, whatever the outcome, even if the order is cancelled or refunded.",
             "MoonStore’s commission is taken from the seller’s product price only, never from delivery."
         ]
     },
@@ -89,7 +91,7 @@ const RefundRules = () => {
         <div className={styles.page}>
             <Link to="/" className={styles.back}>← Back to MoonStore</Link>
             <h1 className={styles.title}>Refund &amp; Dispute Rules</h1>
-            <p className={styles.updated}>Last updated 12 November 2026</p>
+            <p className={styles.updated}>Last updated 17 December 2026</p>
 
             {SECTIONS.map((section) => (
                 <div key={section.t} className={styles.section}>

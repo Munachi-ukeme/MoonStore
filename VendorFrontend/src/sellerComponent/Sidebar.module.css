@@ -83,13 +83,6 @@
     flex-shrink: 0;
   }
 
-  .lock {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    font-size: 10px;
-    color: var(--muted);
-  }
 
   .logout:hover {
     background: #fef2f2;
@@ -142,8 +135,5 @@
     display: inline;
   }
 
-  .lock {
-    position: static;
-    margin-left: auto;
-  }
+
 }

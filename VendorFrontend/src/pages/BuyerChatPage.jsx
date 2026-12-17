@@ -24,6 +24,28 @@ const DISPUTE_CATEGORY_LABELS = {
     other: "Something else",
 };
 
+// reads the lines of the payment message the server writes (bank, account, amounts)
+const parsePayment = (content) => {
+    const pick = (pattern) => {
+        const match = content.match(pattern);
+        return match ? match[1].trim() : "";
+    };
+    const feeMatch = content.match(/Order total ₦(\d[\d,]*(?:\.\d+)?) \+ (?:escrow|payment) fee ₦(\d[\d,]*(?:\.\d+)?)/);
+
+    return {
+        bank: pick(/Bank:\s*(.+)/),
+        accountNumber: pick(/Account Number:\s*(\d+)/),
+        accountName: pick(/Account Name:\s*(.+)/),
+        amount: pick(/Amount:\s*₦(\d[\d,]*(?:\.\d+)?)/),
+        orderTotal: feeMatch ? feeMatch[1] : "",
+        fee: feeMatch ? feeMatch[2] : "",
+    };
+};
+
+// word for word from Schedule 3 of the EscrowPay agreement. Never change this text
+const FUNDS_WORDING = "Your payment is held by Rubies Microfinance Bank, licensed by the Central Bank of Nigeria, and released to the seller once you confirm delivery.";
+const FUNDS_WORDING_SHORT = "Held by Rubies MFB, a CBN licensed bank, until you confirm delivery.";
+
 // only real photos are shown in the chat: a saved photo (data:image) or an https link
 const isSafeImage = (url) => url.startsWith("data:image/") || url.startsWith("https://");
 
@@ -36,6 +58,9 @@ const formatDate = (value) => {
     if (!value) return "";
     return new Date(value).toLocaleDateString("en-NG", { day: "numeric", month: "short" });
 };
+
+const formatTime = (value) =>
+    new Date(value).toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" });
 
 const formatDateTime = (value) => {
     if (!value) return "";
@@ -817,44 +842,83 @@ const BuyerChatPage = () => {
             );
         }
 
-        const accountMatch = (latestPaymentMsg.content || "").match(/Account Number:\s*(\d+)/);
-        const accountNumber = accountMatch ? accountMatch[1] : null;
+        const pay = parsePayment(latestPaymentMsg.content || "");
+        const hostedUrl =
+            conversation?.checkoutHostedUrl && conversation.checkoutHostedUrl.startsWith("https://")
+                ? conversation.checkoutHostedUrl
+                : "";
 
         return (
-            <div>
-                <div className={styles.paymentBox}>
-                    {renderMessageContent(latestPaymentMsg.content, latestPaymentMsg._id)}
+            <div className={styles.payBlock}>
+                <div className={styles.amountBox}>
+                    {pay.fee ? (
+                        <>
+                            <div className={styles.amountRow}>
+                                <span>Order total</span>
+                                <span>₦{pay.orderTotal}</span>
+                            </div>
+                            <div className={styles.amountRow}>
+                                <span>Payment fee (not refundable)</span>
+                                <span>₦{pay.fee}</span>
+                            </div>
+                        </>
+                    ) : null}
+                    <div className={`${styles.amountRow} ${styles.amountTotal}`}>
+                        <span>You pay</span>
+                        <span>₦{pay.amount}</span>
+                    </div>
                 </div>
 
-                {accountNumber ? (
-                    <button
-                        className={styles.secondaryBtn}
-                        onClick={() => handleCopyAccountNumber(accountNumber)}
-                    >
-                        {copied ? "Copied" : "Copy account number"}
-                    </button>
+                {pay.fee ? (
+                    <p className={styles.feeNotice}>
+                        The payment fee is charged by our payment partner when you pay. It is not refundable, even if the order is cancelled or refunded. The rest of your money is held safely until you confirm delivery.
+                    </p>
                 ) : null}
 
-                {conversation?.checkoutHostedUrl && conversation.checkoutHostedUrl.startsWith("https://") ? (
+                {hostedUrl ? (
                     <div className={styles.escrowBlock}>
-                        <a
-                            className={styles.escrowButtonLink}
-                            href={conversation.checkoutHostedUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                        >
-                            <img
-                                src={`${ESCROWPAY_BUTTON_BASE}/pay-with-escrowpay-lime@2x.png`}
-                                srcSet={`${ESCROWPAY_BUTTON_BASE}/pay-with-escrowpay-lime@1x.png 1x, ${ESCROWPAY_BUTTON_BASE}/pay-with-escrowpay-lime@2x.png 2x, ${ESCROWPAY_BUTTON_BASE}/pay-with-escrowpay-lime@3x.png 3x`}
-                                alt="Pay with EscrowPay"
-                                height="40"
-                            />
-                        </a>
-                        <p className={styles.fundsWording}>
-                            Your payment is held by Rubies Microfinance Bank, licensed by the Central Bank of Nigeria, and released to the seller once you confirm delivery.
-                        </p>
+                        <div className={styles.escrowPanel}>
+                            <a className={styles.escrowButtonLink} href={hostedUrl} target="_blank" rel="noreferrer">
+                                <img
+                                    src={`${ESCROWPAY_BUTTON_BASE}/pay-with-escrowpay-lime@2x.png`}
+                                    srcSet={`${ESCROWPAY_BUTTON_BASE}/pay-with-escrowpay-lime@1x.png 1x, ${ESCROWPAY_BUTTON_BASE}/pay-with-escrowpay-lime@2x.png 2x, ${ESCROWPAY_BUTTON_BASE}/pay-with-escrowpay-lime@3x.png 3x`}
+                                    alt="Pay with EscrowPay"
+                                    height="44"
+                                />
+                            </a>
+                        </div>
+                        <p className={styles.fundsWording}>{FUNDS_WORDING}</p>
                     </div>
-                ) : null}
+                ) : (
+                    <p className={styles.fundsWording}>{FUNDS_WORDING}</p>
+                )}
+
+                <details className={styles.transferBox} open={!hostedUrl}>
+                    <summary className={styles.transferSummary}>See the EscrowPay account details to transfer to</summary>
+
+                    <div className={styles.transferRow}>
+                        <span className={styles.transferLabel}>Bank</span>
+                        <span className={styles.transferValue}>{pay.bank}</span>
+                    </div>
+                    <div className={styles.transferRow}>
+                        <span className={styles.transferLabel}>Account name</span>
+                        <span className={styles.transferValue}>{pay.accountName}</span>
+                    </div>
+                    <div className={styles.transferRow}>
+                        <span className={styles.transferLabel}>Account number</span>
+                        <span className={styles.transferValue}>{pay.accountNumber}</span>
+                        {pay.accountNumber ? (
+                            <button className={styles.copySmall} onClick={() => handleCopyAccountNumber(pay.accountNumber)}>
+                                {copied ? "Copied" : "Copy"}
+                            </button>
+                        ) : null}
+                    </div>
+
+                    <p className={styles.noteText}>
+                        Transfer exactly ₦{pay.amount}. A different amount will not be accepted.
+                        {paymentExpiresMs ? ` These details work until ${formatTime(paymentExpiresMs)}.` : ""}
+                    </p>
+                </details>
             </div>
         );
     };
@@ -874,6 +938,12 @@ const BuyerChatPage = () => {
                     <span className={hasPayment ? styles.checkDone : styles.checkTodo}>{hasPayment ? "✓" : "2"}</span>
                     <span className={styles.checkText}>Pay with EscrowPay</span>
                 </div>
+
+                {hasPayment ? null : (
+                    <p className={styles.noteText}>
+                        A payment fee, charged by our payment partner, is added when you pay. It is not refundable.
+                    </p>
+                )}
 
                 {hasPayment ? renderPaymentBlock() : null}
 
@@ -981,7 +1051,7 @@ const BuyerChatPage = () => {
                     <p className={styles.cardTitle}>Order cancelled</p>
                     <p className={styles.cardText}>
                         {conversation?.cancelReason ? `The seller cancelled this order. Reason: ${conversation.cancelReason}. ` : "The seller cancelled this order. "}
-                        You get your money back, except the escrow service fee, which cannot be returned.
+                        You get your money back, except the payment fee, which cannot be returned.
                     </p>
                 </div>
             );
@@ -1269,7 +1339,7 @@ const BuyerChatPage = () => {
                 </div>
 
                 <div className={styles.helpBox}>
-                    <p className={styles.noteText}>Your money is held by the bank until you confirm delivery.</p>
+                    <p className={styles.noteText}>{FUNDS_WORDING_SHORT}</p>
                     <Link to="/refundrules" className={styles.rulesLink}>
                         How refunds and disputes work
                     </Link>

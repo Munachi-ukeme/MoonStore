@@ -453,6 +453,28 @@ const sendSellerDisputeWarningEmail = async (sellerEmail, businessName) => {
   }
 };
 
+
+const sendBankChangedEmail = async (email, businessName, bankName, lastFour) => {
+  try {
+    await resend.emails.send({
+      from: "MoonStore <noreply@moonstore.ng>",
+      to: email,
+      subject: "Your MoonStore payout account was changed",
+      html: `
+        <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
+          <h2 style="color: #6c47ff;">Payout account changed</h2>
+          <p>Hi ${escapeHtml(businessName)}, the bank account for your sales payouts was just changed to ${escapeHtml(bankName || "a new bank")} ending in <strong>${escapeHtml(lastFour)}</strong>.</p>
+          <p>If this was you, you do not need to do anything.</p>
+          <p style="color:#b91c1c;"><strong>If this was not you</strong>, change your password now and contact MoonStore support on WhatsApp: 09126664419.</p>
+          <p style="color:#9ca3af;font-size:12px;margin-top:24px;">MoonStore: Buy with Greater Confidence. Sell with Less Stress.</p>
+        </div>
+      `,
+    });
+  } catch (err) {
+    console.error("Bank changed email error:", err.message);
+  }
+};
+
 module.exports = {
   escapeHtml,
   resend,
@@ -474,4 +496,5 @@ module.exports = {
   sendBuyerDisputeWarningEmail,
   sendSellerDisputeWarningEmail,
   sendBuyerBlockedEmail,
+  sendBankChangedEmail,
 };

@@ -228,15 +228,11 @@
   color: var(--muted);
 }
 
-.fieldNote,
+
 .fieldOk,
 .fieldBad {
   margin: 0;
   font-size: var(--fs-sm);
-}
-
-.fieldNote {
-  color: var(--muted);
 }
 
 .fieldOk {

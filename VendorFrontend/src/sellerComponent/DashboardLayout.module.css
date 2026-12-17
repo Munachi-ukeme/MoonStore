@@ -70,67 +70,6 @@
   }
 }
 
-.popupOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: var(--space-3);
-  background: rgba(23, 21, 31, 0.5);
-}
-
-.popup {
-  width: 100%;
-  max-width: 380px;
-  padding: var(--space-3);
-  background: var(--surface);
-  border-radius: 16px;
-  box-sizing: border-box;
-}
-
-.popupTitle {
-  margin: 0 0 6px 0;
-  font-size: var(--fs-md);
-  font-weight: 700;
-}
-
-.popupText {
-  margin: 0 0 var(--space-3) 0;
-  font-size: var(--fs-sm);
-  line-height: 1.6;
-  color: var(--muted);
-}
-
-.popupBtns {
-  display: flex;
-  gap: var(--space-1);
-}
-
-.popupCancel,
-.popupBtn {
-  flex: 1;
-  padding: 12px;
-  border-radius: 10px;
-  font-family: inherit;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.popupCancel {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
-}
-
-.popupBtn {
-  background: var(--brand);
-  color: #fff;
-  border: none;
-}
-
 @media (min-width: 640px) {
   .popupOverlay {
     align-items: center;

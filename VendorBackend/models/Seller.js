@@ -160,6 +160,10 @@ const sellerSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        bankChangedAt: 
+        { type: Date,
+            default: null 
+        },
 
         verifyAttempts: { type: Number, default: 0 },
         

@@ -283,24 +283,6 @@
   cursor: not-allowed;
 }
 
-.secondaryBtn {
-  width: 100%;
-  margin-top: var(--space-1);
-  padding: 11px;
-  border: 1px solid var(--brand);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--brand);
-  font-family: inherit;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.secondaryBtn:hover {
-  background: var(--brand-soft);
-}
-
 .dangerBtn {
   width: 100%;
   padding: 12px;
@@ -400,40 +382,127 @@
 }
 
 /* ── payment ── */
-.paymentBox {
-  padding: 10px 12px;
+.payBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.amountBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
   border-radius: 10px;
   background: var(--bg);
+}
+
+.amountRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
   font-size: var(--fs-sm);
-  line-height: 1.5;
+  color: var(--muted);
+}
+
+.amountTotal {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-md);
+  font-weight: 700;
   color: var(--ink);
 }
 
+.feeNotice {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: #9a3412;
+}
+
+/* the EscrowPay button is shown as supplied (never stretched or recoloured) with clear space around it.
+   The funds wording sits directly under it, as the agreement requires (Option 1) */
 .escrowBlock {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.escrowPanel {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: var(--space-1);
+  justify-content: center;
+  padding: var(--space-3) var(--space-2) 0;
 }
 
 .escrowButtonLink {
   display: block;
   width: fit-content;
-  margin: 6px auto 4px;
 }
 
 .escrowButtonLink img {
   display: block;
   width: auto;
-  height: 40px;
+  height: 44px;
 }
 
 .fundsWording {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   line-height: 1.5;
   text-align: center;
+  color: var(--ink);
+}
+
+.transferBox {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.transferSummary {
+  font-size: var(--fs-sm);
+  font-weight: 600;
   color: var(--muted);
+  cursor: pointer;
+}
+
+.transferRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
+.transferLabel {
+  width: 104px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.transferValue {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.copySmall {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 /* ── shipped ── */

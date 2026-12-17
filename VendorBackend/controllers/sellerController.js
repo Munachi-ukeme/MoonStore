@@ -7,6 +7,7 @@ const Conversation = require("../models/Conversation");
 const Message = require("../models/Message");
 const OrderReview = require("../models/OrderReview");
 const SellerEvent = require("../models/SellerEvent");
+const { sendBankChangedEmail } = require("../utils/mailer")
 const { EXIT_REASONS } = require("../utils/exitReasons");
 const { createPayoutAccount, resolveBankAccount } = require("../utils/escrowpay");
 const { cloudinary } = require("../middleware/upload");
@@ -263,11 +264,16 @@ const retryPayoutSetup = async (req, res) => {
   }
 };
 
-// CHANGE BANK ACCOUNT — only while payout setup is not finished
-// PUT /api/seller/bank-account
+const BANK_CHANGE_WAIT_HOURS = 24;
+
+// change the payout account of an already verified seller
 const changeBankAccount = async (req, res) => {
   try {
-    const { accountNumber, bankCode, bankName } = req.body;
+    const { password, accountNumber, bankCode, bankName } = req.body;
+
+    if (typeof password !== "string" || !password) {
+      return res.status(400).json({ message: "Enter your password to confirm" });
+    }
 
     if (typeof accountNumber !== "string" || !/^\d{10}$/.test(accountNumber)) {
       return res.status(400).json({ message: "Enter a valid 10-digit account number" });
@@ -277,25 +283,65 @@ const changeBankAccount = async (req, res) => {
       return res.status(400).json({ message: "Select a bank" });
     }
 
+    const cleanBankCode = bankCode.trim();
+
     const seller = await Seller.findById(req.seller._id);
 
     if (!seller) {
       return res.status(404).json({ message: "Seller not found" });
     }
 
-    if (seller.onboardingStatus === "completed") {
-      return res.status(400).json({
-        message: "Your payout account is already set up. To change it, contact MoonStore support.",
+    // the password is checked first, so someone without it learns nothing else
+    const isMatch = await bcrypt.compare(password, seller.password);
+    if (!isMatch) {
+      return res.status(400).json({ message: "Your password is incorrect" });
+    }
+
+    // sellers who are not verified yet use the Verify account step on the dashboard
+    if (
+      seller.subaccountVerified !== true ||
+      seller.onboardingStatus !== "completed" ||
+      !seller.escrowPayMerchantRef
+    ) {
+      return res.status(400).json({ message: "Please verify your account from the dashboard first." });
+    }
+
+    if (
+      seller.bankDetails &&
+      seller.bankDetails.accountNumber === accountNumber &&
+      seller.bankDetails.bankCode === cleanBankCode
+    ) {
+      return res.status(400).json({ message: "This is already your payout account." });
+    }
+
+    // one change a day: slows down anyone who gets into an account
+    if (
+      seller.bankChangedAt &&
+      Date.now() - seller.bankChangedAt.getTime() < BANK_CHANGE_WAIT_HOURS * 60 * 60 * 1000
+    ) {
+      return res.status(429).json({
+        message: "You changed your bank account recently. Please try again tomorrow.",
       });
     }
 
-    if (!seller.escrowPayMerchantRef) {
+    // money that is paid but not settled yet must not move to a new account mid-way
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const moneyInFlight = await Conversation.exists({
+      sellerId: seller._id,
+      $or: [
+        { escrowStatus: { $in: ["held", "disputed"] } },
+        { releaseRetryPending: true },
+        { releasedAt: { $gte: dayAgo } },
+      ],
+    });
+
+    if (moneyInFlight) {
       return res.status(400).json({
-        message: "Your identity verification was not completed. Please contact MoonStore support.",
+        message: "You have orders that are paid but not settled yet. You can change your bank account once they are settled.",
       });
     }
 
-    const resolved = await resolveBankAccount({ bankCode: bankCode.trim(), accountNumber });
+    const resolved = await resolveBankAccount({ bankCode: cleanBankCode, accountNumber });
     const resolvedData = resolved.data && resolved.data.data;
 
     if (!resolved.ok || !resolvedData || resolvedData.status !== "verified") {
@@ -307,11 +353,12 @@ const changeBankAccount = async (req, res) => {
     const payoutResult = await createPayoutAccount({
       ownerType: "party",
       ownerId: seller.escrowPayMerchantRef,
-      bankCode: bankCode.trim(),
+      bankCode: cleanBankCode,
       accountNumber,
       isDefault: true,
     });
     const payoutData = payoutResult.data && payoutResult.data.data;
+    const failCode = payoutResult.data && payoutResult.data.detail && payoutResult.data.detail.code;
 
     if (payoutResult.status === 409) {
       return res.status(409).json({
@@ -319,12 +366,7 @@ const changeBankAccount = async (req, res) => {
       });
     }
 
-    if (
-      payoutResult.status === 422 &&
-      payoutResult.data &&
-      payoutResult.data.detail &&
-      payoutResult.data.detail.code === "account_name_mismatch"
-    ) {
+    if (payoutResult.status === 422 && failCode === "account_name_mismatch") {
       return res.status(422).json({
         message: "The account name does not match the name on your NIN. Use a bank account in your own name.",
       });
@@ -337,26 +379,30 @@ const changeBankAccount = async (req, res) => {
       payoutData.status !== "verified" ||
       payoutData.payout_eligible !== true
     ) {
-      console.error("Change bank failed:", payoutResult.status, JSON.stringify(payoutResult.data));
+      console.error("Change bank failed:", payoutResult.status, failCode || "");
       return res.status(500).json({
         message: "We couldn't set up this bank account right now. Please try again shortly.",
       });
     }
 
+    const cleanBankName = typeof bankName === "string" ? bankName.slice(0, 80) : "";
+
     seller.bankDetails = {
       accountNumber,
-      bankCode: bankCode.trim(),
-      bankName: typeof bankName === "string" ? bankName.slice(0, 80) : "",
+      bankCode: cleanBankCode,
+      bankName: cleanBankName,
       accountName: resolvedData.account_name,
     };
     seller.payoutAccountId = payoutData.id;
-    seller.onboardingStatus = "completed";
-    seller.subaccountVerified = true;
+    seller.bankChangedAt = new Date();
     await seller.save();
+
+    // the seller is told, in case it was not them
+    sendBankChangedEmail(seller.email, seller.businessName, cleanBankName, accountNumber.slice(-4));
 
     const updated = await Seller.findById(seller._id).select(SAFE_SELECT);
 
-    res.json({ message: "Payout setup complete", seller: updated });
+    res.json({ message: "Your payout account is updated.", seller: updated });
   } catch (err) {
     console.error("Bank account error:", err.message);
     res.status(500).json({ message: "Something went wrong. Please try again." });
