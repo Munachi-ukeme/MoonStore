@@ -6,6 +6,7 @@ import DashboardStats from "./DashboardStats";
 import SalesChart from "./SalesChart";
 import PeriodPicker, { PERIODS } from "./PeriodPicker";
 import WeeklyEmailToggle from "./WeeklyEmailToggle";
+import PushPrompt from "./PushPrompt";
 import VerifyModal from "./VerifyModal";
 import styles from "./DashboardPage.module.css";
 
@@ -193,6 +194,8 @@ const DashboardPage = () => {
                 </button>
             </div>
 
+            <PushPrompt role="seller" />
+
             {isInactive ? (
                 <p className={styles.inactiveBar}>Your store is inactive. Please contact support to fix it.</p>
             ) : null}
@@ -270,6 +273,13 @@ const DashboardPage = () => {
                                 </p>
                             </div>
                             <button className={styles.shipBtn} onClick={() => navigate("/dashboard/inbox")}>
+                                Open orders
+                            </button>
+                        </div>
+                    ) : overview ? (
+                        <div className={styles.shipQuiet}>
+                            <p className={styles.shipQuietText}>No orders to ship right now.</p>
+                            <button className={styles.shipQuietBtn} onClick={() => navigate("/dashboard/inbox")}>
                                 Open orders
                             </button>
                         </div>

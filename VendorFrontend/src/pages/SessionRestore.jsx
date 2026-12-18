@@ -1,8 +1,4 @@
-// This page handles the link inside the buyer reminder email.
-// When buyer clicks "View Reply", they land here.
-// This page reads the session ID from the URL, saves it to localStorage
-// so the buyer's chat history is restored, then redirects them
-// to the correct store — no login, no form, instant.
+
 
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";

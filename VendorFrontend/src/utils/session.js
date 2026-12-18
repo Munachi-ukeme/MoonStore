@@ -1,6 +1,3 @@
-// session.js manages the buyer's anonymous identity in the browser.
-// localStorage persists data even after the browser is closed.
-// sessionStorage clears when the tab is closed — used for popup dismissal per session.
 const generateSessionId = () => {
     if (window.crypto && window.crypto.randomUUID) {
         return window.crypto.randomUUID();

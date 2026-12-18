@@ -6,13 +6,13 @@ const Seller = require("../models/Seller");
 
 const Transaction = require("../models/Transaction");
 const { getIO } = require("./socket");
-const { sendSms } = require("./termii");
 
 const { deleteSellerData, recordSellerEvent } = require("./sellerLifecycle");
 const { hasActiveEscrow } = require("./hasActiveEscrow");
 const { retryRelease, retryRefund, retryPayout } = require("./escrowpay");
 const { getFullAmountMinor, releaseFunds, refundFunds, payoutToSeller } = require("./escrowActions");
 const { sendWeeklyReports } = require("./weeklyReportJob");
+const { notifyReleaseReminder } = require("./orderNotifications");
 const { SHIP_DEADLINE_HOURS, UNPAID_EXPIRY_HOURS } = require("./orderConfig");
 const {
     sendLowStockEmail,
@@ -414,15 +414,9 @@ const startCronJobs = () => {
                 const storeName = conversation.sellerId ? conversation.sellerId.businessName : "the seller";
                 const isDelivered = conversation.orderStage === "delivered";
 
-                let chatText = "";
-                let smsText = "";
-
-                if (isDelivered) {
-                    chatText = "⏰ Reminder: your window to raise a problem with this order closes in about 6 hours. After that the seller is paid and a dispute is no longer possible.";
-                } else {
-                    chatText = "⏰ Reminder: the seller will be paid automatically in about 24 hours. If you have not received your order, raise a dispute now. After payout a dispute is no longer possible.";
-                    smsText = `MoonStore: the seller will be paid for your order from ${storeName.slice(0, 25)} in about 24 hours. Not received it? Open your order chat and raise a dispute now.`;
-                }
+                const chatText = isDelivered
+                    ? "⏰ Reminder: your window to raise a problem with this order closes in about 6 hours. After that the seller is paid and a dispute is no longer possible."
+                    : "⏰ Reminder: the seller will be paid automatically in about 24 hours. If you have not received your order, raise a dispute now. After payout a dispute is no longer possible.";
 
                 const message = await Message.create({
                     conversationId: conversation._id,
@@ -436,12 +430,8 @@ const startCronJobs = () => {
                     console.error("Socket emit error:", err.message);
                 }
 
-                // delivered orders get the email only, to keep SMS cost down (they already got an SMS at delivery)
-                if (smsText && conversation.deliveryPhone) {
-                    sendSms({ to: conversation.deliveryPhone, message: smsText }).catch((err) =>
-                        console.error("Reminder SMS error:", err.message)
-                    );
-                }
+                // the phone notification is free, so every reminder sends it
+                notifyReleaseReminder(conversation, isDelivered);
 
                 if (conversation.buyerEmail) {
                     sendBuyerReleaseReminderEmail(conversation.buyerEmail, storeName, isDelivered).catch((err) =>

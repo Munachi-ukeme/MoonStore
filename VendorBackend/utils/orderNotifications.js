@@ -1,7 +1,7 @@
 const Seller = require("../models/Seller");
-const { sendSms } = require("./termii");
 const { resend, escapeHtml } = require("./mailer");
 const { DISPUTE_WINDOW_HOURS, SHIP_DEADLINE_HOURS } = require("./orderConfig");
+const { pushToSeller, pushToBuyer } = require("./push");
 
 const FOOTER = `<p style="color:#9ca3af;font-size:12px;margin-top:24px;">MoonStore — Buy with Greater Confidence. Sell with Less Stress.</p>`;
 
@@ -23,19 +23,18 @@ const sendEmail = async (to, subject, bodyHtml) => {
     }
 };
 
-const sendText = (to, message) => {
-    if (!to) return;
-
-    sendSms({ to, message }).catch((err) => console.error("Order SMS error:", err.message));
-};
-
 const loadSeller = async (conversation) => {
     const sellerId = conversation.sellerId && conversation.sellerId._id ? conversation.sellerId._id : conversation.sellerId;
-    return Seller.findById(sellerId).select("email businessName phoneNumber whatsappNumber");
+    return Seller.findById(sellerId).select("email businessName slug");
 };
 
-const sellerPhone = (seller) => seller.phoneNumber || seller.whatsappNumber;
-const shortName = (name) => String(name || "the store").slice(0, 25);
+
+// Every moment below sends an email and a phone notification (push). Push is free. There is no SMS.
+
+// where a buyer lands when they tap a notification
+const buyerLink = (slug, conversation) => `/${slug}/chat/${conversation._id}`;
+
+// notification text shows on a locked screen, so it never holds names, amounts or addresses
 
 // the buyer paid: tell the seller (email + SMS) and the buyer (email)
 const notifyOrderPaid = async (conversation, productNames) => {
@@ -54,10 +53,19 @@ const notifyOrderPaid = async (conversation, productNames) => {
              ${buttonHtml(`${process.env.FRONTEND_URL}/dashboard/inbox`, "Open Order")}`
         );
 
-        sendText(
-            sellerPhone(seller),
-            `MoonStore: you have a new PAID order. Ship within ${SHIP_DEADLINE_HOURS} hours. Open moonstore.ng/dashboard`
-        );
+        pushToSeller(seller._id, {
+            title: "New paid order",
+            body: `Ship within ${SHIP_DEADLINE_HOURS} hours, or the buyer is refunded.`,
+            url: "/dashboard/inbox",
+            tag: `paid-${conversation._id}`,
+        });
+
+        pushToBuyer(conversation._id, {
+            title: "Payment received",
+            body: `Your payment is held safely. The seller has ${SHIP_DEADLINE_HOURS} hours to ship.`,
+            url: buyerLink(seller.slug, conversation),
+            tag: `paid-${conversation._id}`,
+        });
 
         await sendEmail(
             conversation.buyerEmail,
@@ -71,11 +79,25 @@ const notifyOrderPaid = async (conversation, productNames) => {
     }
 };
 
-// the buyer confirmed delivery: both sides are told, and the dispute window starts
+// the buyer confirmed delivery: both sides are told by email, and the dispute window starts
 const notifyDeliveryConfirmed = async (conversation) => {
     try {
         const seller = await loadSeller(conversation);
         if (!seller) return;
+
+        pushToBuyer(conversation._id, {
+            title: "Delivery confirmed",
+            body: `You have ${DISPUTE_WINDOW_HOURS} hours to raise a problem. After that the seller is paid.`,
+            url: buyerLink(seller.slug, conversation),
+            tag: `delivered-${conversation._id}`,
+        });
+
+        pushToSeller(seller._id, {
+            title: "Buyer confirmed delivery",
+            body: `Your money is released in ${DISPUTE_WINDOW_HOURS} hours unless a dispute is raised.`,
+            url: "/dashboard/inbox",
+            tag: `delivered-${conversation._id}`,
+        });
 
         await sendEmail(
             conversation.buyerEmail,
@@ -85,22 +107,12 @@ const notifyDeliveryConfirmed = async (conversation) => {
              ${buttonHtml(`${process.env.FRONTEND_URL}/my-orders`, "Open My Orders")}`
         );
 
-        sendText(
-            conversation.deliveryPhone,
-            `MoonStore: delivery confirmed. You have ${DISPUTE_WINDOW_HOURS} hours to raise a problem, then ${shortName(seller.businessName)} is paid.`
-        );
-
         await sendEmail(
             seller.email,
             "The buyer confirmed delivery",
             `<h2 style="color:#6d28d9;">Delivery confirmed ✅</h2>
              <p>The buyer confirmed delivery. Your money is released in ${DISPUTE_WINDOW_HOURS} hours unless a dispute is raised.</p>
              ${buttonHtml(`${process.env.FRONTEND_URL}/dashboard/inbox`, "Open Order")}`
-        );
-
-        sendText(
-            sellerPhone(seller),
-            `MoonStore: the buyer confirmed delivery. Your payment is released in ${DISPUTE_WINDOW_HOURS} hours unless a dispute is raised.`
         );
     } catch (err) {
         console.error("notifyDeliveryConfirmed failed:", err.message);
@@ -113,6 +125,13 @@ const notifyMoneyReleased = async (conversation) => {
         const seller = await loadSeller(conversation);
         if (!seller) return;
 
+        pushToSeller(seller._id, {
+            title: "Payment released",
+            body: "Your money is on its way to your bank account.",
+            url: "/dashboard",
+            tag: `released-${conversation._id}`,
+        });
+
         await sendEmail(
             seller.email,
             "Your payment has been released",
@@ -121,15 +140,17 @@ const notifyMoneyReleased = async (conversation) => {
              ${buttonHtml(`${process.env.FRONTEND_URL}/dashboard/inbox`, "Open Dashboard")}`
         );
 
-        sendText(
-            sellerPhone(seller),
-            "MoonStore: your payment for an order has been released and is on its way to your bank account."
-        );
-
         const hadDispute = !!(conversation.dispute && conversation.dispute.raisedAt);
         if (hadDispute) return;
 
-            await sendEmail(
+        pushToBuyer(conversation._id, {
+            title: "Order complete",
+            body: "Thank you for shopping on MoonStore. Tap to rate your order.",
+            url: buyerLink(seller.slug, conversation),
+            tag: `released-${conversation._id}`,
+        });
+
+        await sendEmail(
             conversation.buyerEmail,
             `Thank you for shopping with ${seller.businessName}`,
             `<h2 style="color:#6d28d9;">Thank you for shopping with ${escapeHtml(seller.businessName)} 💜</h2>
@@ -137,19 +158,147 @@ const notifyMoneyReleased = async (conversation) => {
              <p>Loved it? Rate the store and what you bought. It takes one minute and helps other buyers.</p>
              ${buttonHtml(`${process.env.FRONTEND_URL}/my-orders`, "Rate My Order")}`
         );
-
-        sendText(
-            conversation.deliveryPhone,
-            `MoonStore: thank you for shopping with ${shortName(seller.businessName)}! Your order is complete. Rate it in My Orders on moonstore.ng.`
-        );
-
-        sendText(
-            conversation.deliveryPhone,
-            `MoonStore: thank you for shopping with ${shortName(seller.businessName)}! Your order is complete and the seller was paid safely.`
-        );
     } catch (err) {
         console.error("notifyMoneyReleased failed:", err.message);
     }
 };
 
-module.exports = { notifyOrderPaid, notifyDeliveryConfirmed, notifyMoneyReleased };
+
+// the seller marked the order as shipped (the SMS with the rider's number is sent separately)
+const notifyOrderShipped = async (conversation) => {
+    try {
+        const seller = await loadSeller(conversation);
+        if (!seller) return;
+
+        pushToBuyer(conversation._id, {
+            title: "Your order is on its way",
+            body: "Open your order to see the parcel code. Confirm delivery only when you hold the parcel.",
+            url: buyerLink(seller.slug, conversation),
+            tag: `shipped-${conversation._id}`,
+        });
+    } catch (err) {
+        console.error("notifyOrderShipped failed:", err.message);
+    }
+};
+
+// the seller cancelled before shipping: the buyer is being refunded
+const notifyOrderCancelled = async (conversation) => {
+    try {
+        const seller = await loadSeller(conversation);
+        if (!seller) return;
+
+        pushToBuyer(conversation._id, {
+            title: "Order cancelled",
+            body: "Your payment is being refunded. The payment fee cannot be returned.",
+            url: buyerLink(seller.slug, conversation),
+            tag: `cancelled-${conversation._id}`,
+        });
+    } catch (err) {
+        console.error("notifyOrderCancelled failed:", err.message);
+    }
+};
+
+// a dispute was raised: the other side is told. raisedBy is "buyer" or "seller"
+const notifyDisputeRaised = async (conversation, raisedBy) => {
+    try {
+        const seller = await loadSeller(conversation);
+        if (!seller) return;
+
+        if (raisedBy === "buyer") {
+            pushToSeller(seller._id, {
+                title: "A dispute was raised",
+                body: "A buyer raised a problem with an order. Open it to see what happens next.",
+                url: `/dashboard/chat/${conversation._id}`,
+                tag: `dispute-${conversation._id}`,
+            });
+        } else {
+            pushToBuyer(conversation._id, {
+                title: "A dispute was raised",
+                body: "The seller raised a problem with your order. Open your order to see what happens next.",
+                url: buyerLink(seller.slug, conversation),
+                tag: `dispute-${conversation._id}`,
+            });
+        }
+    } catch (err) {
+        console.error("notifyDisputeRaised failed:", err.message);
+    }
+};
+
+// MoonStore support needs both sides to answer in the chat
+const notifyDisputeReview = async (conversation) => {
+    try {
+        const seller = await loadSeller(conversation);
+        if (!seller) return;
+
+        pushToBuyer(conversation._id, {
+            title: "Support needs your reply",
+            body: "MoonStore support is reviewing your order. Please reply in the order chat within 24 hours.",
+            url: buyerLink(seller.slug, conversation),
+            tag: `review-${conversation._id}`,
+        });
+
+        pushToSeller(seller._id, {
+            title: "Support needs your reply",
+            body: "MoonStore support is reviewing an order. Please reply in the order chat within 24 hours.",
+            url: `/dashboard/chat/${conversation._id}`,
+            tag: `review-${conversation._id}`,
+        });
+    } catch (err) {
+        console.error("notifyDisputeReview failed:", err.message);
+    }
+};
+
+// the buyer's last chance to raise a problem before the seller is paid
+const notifyReleaseReminder = async (conversation, isDelivered) => {
+    try {
+        const seller = await loadSeller(conversation);
+        if (!seller) return;
+
+        pushToBuyer(conversation._id, {
+            title: "Last chance to raise a problem",
+            body: isDelivered
+                ? "Your window to raise a problem closes in about 6 hours. After that the seller is paid."
+                : "The seller will be paid in about 24 hours. Not received your order? Raise a dispute now.",
+            url: buyerLink(seller.slug, conversation),
+            tag: `reminder-${conversation._id}`,
+        });
+    } catch (err) {
+        console.error("notifyReleaseReminder failed:", err.message);
+    }
+};
+
+// the refund reached the buyer's side
+const notifyOrderRefunded = async (conversation) => {
+    try {
+        const seller = await loadSeller(conversation);
+        if (!seller) return;
+
+        pushToBuyer(conversation._id, {
+            title: "Refund sent",
+            body: "Your refund has been sent. It can take a little time to show in your bank account.",
+            url: buyerLink(seller.slug, conversation),
+            tag: `refunded-${conversation._id}`,
+        });
+
+        pushToSeller(seller._id, {
+            title: "An order was refunded",
+            body: "An order was refunded to the buyer. Open your orders to see it.",
+            url: "/dashboard/inbox",
+            tag: `refunded-${conversation._id}`,
+        });
+    } catch (err) {
+        console.error("notifyOrderRefunded failed:", err.message);
+    }
+};
+
+module.exports = {
+    notifyOrderPaid,
+    notifyDeliveryConfirmed,
+    notifyMoneyReleased,
+    notifyOrderShipped,
+    notifyOrderCancelled,
+    notifyDisputeRaised,
+    notifyDisputeReview,
+    notifyReleaseReminder,
+    notifyOrderRefunded,
+};

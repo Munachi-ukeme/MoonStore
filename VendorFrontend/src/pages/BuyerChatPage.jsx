@@ -5,6 +5,7 @@ import { io } from "socket.io-client";
 import { getConversationMessages, sendBuyerMessage, reportConversation, sendImageMessage, verifyBuyerIdentity, confirmDelivery, BASE_URL, raiseDisputeBuyer, cancelDisputeBuyer, refreshPaymentDetails, requestConfirmLink, continuePayment } from "../api/api";
 import { getOrCreateSessionId } from "../utils/session";
 import OrderReviewCard from "../buyerComponent/OrderReviewCard";
+import PushPrompt from "./PushPrompt";
 import styles from "./BuyerChatPage.module.css";
 
 const MAX_IMAGE_BYTES = 300 * 1024;
@@ -1266,6 +1267,8 @@ const BuyerChatPage = () => {
             </div>
 
             <div className={styles.content}>
+                <PushPrompt role="buyer" conversationId={conversationId} sessionId={sessionId} />
+
                 <div className={styles.card}>
                     <div className={styles.orderTop}>
                         <div>

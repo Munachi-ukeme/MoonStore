@@ -1,4 +1,4 @@
-const cloudinary = require("cloudinary").v2 //import cloudinary latest version
+const cloudinary = require("cloudinary").v2 
 
 const { CloudinaryStorage } = require("multer-storage-cloudinary") //This connects Multer and Cloudinary together. Multer receives the uploaded file from the request, CloudinaryStorage sends it directly to Cloudinary.
 

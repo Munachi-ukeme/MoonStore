@@ -13,7 +13,6 @@ const BuyerLoginToken = require("../models/BuyerLoginToken");
 //Utils
 const { sendAdminAlertEmail, sendBuyerLoginLinkEmail, sendBuyerShippedEmail, sendBuyerOrderCancelledEmail } = require("../utils/mailer");
 const { getIO } = require("../utils/socket");
-const { sendSms } = require("../utils/termii");
 const { setupEscrowPaymentForConversation, buildPaymentMessage } = require("../utils/setupEscrowPayment");
 const { isStoreOpen } = require("../utils/storeStatus")
 const { onboardParty, getTransaction, createCheckoutSession, getCheckoutBootstrap, findPartyByExternalReference, } = require("../utils/escrowpay");
@@ -26,7 +25,7 @@ const { isBuyerBlocked } = require("../utils/strikes");
 const { generateParcelCode } = require("../utils/parcelCode");
 const { removeInternalFields } = require("../utils/conversationView");
 const { DISPUTE_WINDOW_HOURS } = require("../utils/orderConfig");
-const { notifyDeliveryConfirmed } = require("../utils/orderNotifications");
+const { notifyDeliveryConfirmed, notifyOrderShipped, notifyOrderCancelled, notifyDisputeRaised } = require("../utils/orderNotifications");
 
 
 const MAX_IMAGE_SIZE_BYTES = parseInt(process.env.MAX_IMAGE_SIZE_BYTES, 10) || 300 * 1024;
@@ -1020,13 +1019,6 @@ const markAsShipped = async (req, res) => {
 
         const storeName = req.seller.businessName || "Your seller";
 
-        if (claimed.deliveryPhone) {
-            sendSms({
-                to: claimed.deliveryPhone,
-                message: `MoonStore: ${storeName.slice(0, 25)} shipped your order. Rider: +${normalizedRiderPhone}. On arrival, open your order and type your parcel code to confirm. Only when you hold it.`,
-            }).catch((err) => console.error("Shipping SMS error:", err.message));
-        }
-
         if (claimed.buyerEmail) {
             sendBuyerShippedEmail(
                 claimed.buyerEmail,
@@ -1035,6 +1027,8 @@ const markAsShipped = async (req, res) => {
                 normalizedRiderPhone
             ).catch((err) => console.error("Shipping email error:", err.message));
         }
+
+        notifyOrderShipped(claimed);
 
         res.json({ message: "Marked as shipped" });
     } catch (err) {
@@ -1249,6 +1243,8 @@ const raiseDispute = async (req, res) => {
             `[${category}] ${cleanReason}`,
             raisedBy
         ).catch((err) => console.error("Admin dispute notify error:", err.message));
+
+        notifyDisputeRaised(updated, raisedBy);
 
         res.json({ message: "Dispute raised" });
     } catch (err) {
@@ -1646,12 +1642,7 @@ const sellerCancelOrder = async (req, res) => {
             );
         }
 
-        if (claimed.deliveryPhone) {
-            sendSms({
-                to: claimed.deliveryPhone,
-                message: `MoonStore: ${storeName.slice(0, 25)} cancelled your order. Your payment is being refunded (the escrow fee cannot be returned). Open your order chat for details.`,
-            }).catch((err) => console.error("Cancel SMS error:", err.message));
-        }
+        notifyOrderCancelled(claimed);
 
         res.json({ message: "Order cancelled" });
     } catch (err) {

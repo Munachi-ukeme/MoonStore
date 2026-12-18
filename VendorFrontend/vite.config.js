@@ -8,17 +8,21 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // our own service worker (src/sw.js) so the app can show push notifications
+      strategy: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.js',
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
-     manifest: {
-    name: 'MoonStore Seller Dashboard',
-    short_name: 'MoonStore',
-    description: 'Build from home, sell beyond home. Manage your store and marketplace listings, orders, and buyer chats, all in one place.',
+      manifest: {
+        name: 'MoonStore Seller Dashboard',
+        short_name: 'MoonStore',
+        description: 'Build from home, sell beyond home. Manage your store and marketplace listings, orders, and buyer chats, all in one place.',
         theme_color: '#6d28d9',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/dashboard',
         scope: '/dashboard',
-               icons: [
+        icons: [
           {
             src: 'icon-192.png',
             sizes: '192x192',

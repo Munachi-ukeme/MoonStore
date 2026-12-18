@@ -4,7 +4,7 @@ const { markOrderPaid } = require("./markOrderPaid");
 const { restoreStockOnRefund } = require("./restoreStockOnRefund");
 const { payoutToSeller } = require("./escrowActions");
 const { sendAdminAlertEmail } = require("./mailer");
-const { notifyMoneyReleased } = require("./orderNotifications");
+const { notifyMoneyReleased, notifyOrderRefunded } = require("./orderNotifications");
 const { getIO } = require("./socket");
 
 const SUPPORT_WHATSAPP = "+2349126664419";
@@ -127,6 +127,8 @@ const handleRefundCompleted = async (event) => {
 
     await restoreStockOnRefund(conversation);
     await postSystemMessage(conversation, "This order has been refunded. Your money has been sent back to you.");
+
+    notifyOrderRefunded(conversation);
 };
 
 const handleRefundFailed = async (event) => {

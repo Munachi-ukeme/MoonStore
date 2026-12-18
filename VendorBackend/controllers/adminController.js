@@ -9,7 +9,8 @@ const Buyer = require("../models/Buyer");
 const crypto = require("crypto");
 
 const { getFullAmountMinor, releaseFunds, refundFunds } = require("../utils/escrowActions");
-const { sendSms } = require("../utils/termii");
+const { getIO } = require("../utils/socket");
+const { notifyDisputeReview } = require("../utils/orderNotifications");
 const { applyDisputeOutcome } = require("../utils/strikes");
 const { deleteSellerData, recordSellerEvent } = require("../utils/sellerLifecycle");
 const { createAdminToken, clearAdminToken, hasActiveAdminSession, isValidAdminToken } = require("../utils/adminSession");
@@ -650,21 +651,7 @@ const notifyDisputeParties = async (req, res) => {
         sendDisputeNotificationEmail(conversation.sellerId.email, conversation.sellerId.businessName, sellerLink, deadline)
             .catch((err) => console.error("Dispute email (seller) error:", err.message));
 
-        const buyerPhone = conversation.buyerPhone || conversation.deliveryPhone;
-        if (buyerPhone) {
-            sendSms({
-                to: buyerPhone,
-                message: `MoonStore: Support needs your input on a disputed order. Check your order chat before ${deadline.toLocaleString("en-NG")}.`,
-            }).catch((err) => console.error("Buyer SMS error:", err.message));
-        }
-
-        const sellerPhone = conversation.sellerId.phoneNumber || conversation.sellerId.whatsappNumber;
-        if (sellerPhone) {
-            sendSms({
-                to: sellerPhone,
-                message: `MoonStore: Support needs your input on a disputed order. Check your order chat before ${deadline.toLocaleString("en-NG")}.`,
-            }).catch((err) => console.error("Seller SMS error:", err.message));
-        }
+        notifyDisputeReview(conversation);
 
         res.json({ message: "Both parties notified", deadline });
     } catch (err) {

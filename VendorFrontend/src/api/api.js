@@ -1189,3 +1189,59 @@ export const setWeeklyReportEmail = async (on) => {
     return { error: err.message || "Could not save your choice" };
   }
 };
+
+const readPushAnswer = async (res, fallback) => {
+  const json = await res.json().catch(() => null);
+
+  if (!json) return { error: "The server did not answer properly. Please try again in a moment." };
+  if (!res.ok) return { error: json.error || json.message || fallback };
+  return json;
+};
+
+export const getPushPublicKey = async () => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/push/public-key`);
+    return await readPushAnswer(res, "Notifications are not available right now");
+  } catch (err) {
+    return { error: err.message || "Notifications are not available right now" };
+  }
+};
+
+export const saveSellerPush = async (subscription) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/push/seller/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify({ subscription }),
+    });
+    return await readPushAnswer(res, "Could not turn on notifications");
+  } catch (err) {
+    return { error: err.message || "Could not turn on notifications" };
+  }
+};
+
+export const removeSellerPush = async (endpoint) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/push/seller/unsubscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify({ endpoint }),
+    });
+    return await readPushAnswer(res, "Could not turn off notifications");
+  } catch (err) {
+    return { error: err.message || "Could not turn off notifications" };
+  }
+};
+
+export const saveBuyerPush = async (conversationId, sessionId, subscription) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/push/buyer/${conversationId}/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-session-id": sessionId },
+      body: JSON.stringify({ subscription }),
+    });
+    return await readPushAnswer(res, "Could not turn on notifications");
+  } catch (err) {
+    return { error: err.message || "Could not turn on notifications" };
+  }
+};
