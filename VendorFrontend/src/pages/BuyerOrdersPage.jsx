@@ -125,12 +125,7 @@ const BuyerOrdersPage = () => {
     return (
         <div className={styles.page}>
             <div className={styles.header}>
-                <button
-                    className={styles.backBtn}
-                    onClick={() => navigate(`/${slug}`)}
-                >
-                    ←
-                </button>
+                
                 <p className={styles.title}>My Orders</p>
                 <button
                     className={styles.dashboardBtn}

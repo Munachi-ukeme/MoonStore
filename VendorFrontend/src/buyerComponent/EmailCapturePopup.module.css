@@ -124,6 +124,18 @@
   color: var(--ink);
 }
 
+.notice {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--muted);
+}
+ 
+.notice a {
+  color: var(--brand);
+  font-weight: 600;
+}
+
 @media (min-width: 480px) {
   .overlay {
     align-items: center;

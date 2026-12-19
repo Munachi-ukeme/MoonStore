@@ -32,7 +32,7 @@ const faqs = [
     },
     {
         question: "What happens after a buyer pays?",
-        answer: "You receive an email and SMS notification when an order is paid. You are expected to mark the order as shipped and arrange delivery within 48 hours of payment. If you do not ship within that time, the buyer may be refunded according to the applicable rules.",
+        answer: "You receive an email and app notification when an order is paid. You are expected to mark the order as shipped and arrange delivery within 48 hours of payment. If you do not ship within that time, the buyer may be refunded according to the applicable rules.",
     },
     {
         question: "How does the parcel code work?",

@@ -1,7 +1,4 @@
-// Used in two places:
-// 1. StorePage: appears a few seconds after the buyer lands (the page controls the timer)
-// 2. Inside the chat: appears after the first message (the chat page controls it)
-// The parent decides when to show it with the `show` prop, so the popup logic lives in one place.
+
 
 import { useState } from "react";
 import { saveBuyerEmail } from "../api/api";
@@ -78,6 +75,14 @@ const EmailCapturePopup = ({ show, onClose, sellerId }) => {
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                         />
+
+                        <p className={styles.notice}>
+                            We use your email only for your orders and order updates, never for marketing. Read our{" "}
+                            <a href="/privacypolicy" target="_blank" rel="noopener noreferrer">
+                                Privacy Policy
+                            </a>
+                            .
+                        </p>
 
                         {error ? <p className={styles.error}>{error}</p> : null}
 

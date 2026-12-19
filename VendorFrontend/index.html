@@ -163,7 +163,7 @@
     <div id="root"></div>
     <script>
   (function () {
-    var seller = ["/dashboard", "/login", "/register", "/forgot-password", "/reset-password", "/admin", "/aboutus", "/privacypolicy", "/termsofservice", "/acceptableusepolicy", "/refundrules"];
+    var seller = ["/dashboard", "/login", "/register", "/forgot-password", "/reset-password", "/admin", "/aboutus", "/privacypolicy", "/termsofservice", "/acceptableusepolicy", "/privacy-request", "/confirm-bank-change", "/refundrules"];
     var path = location.pathname;
     var isSeller = path === "/" || seller.some(function (p) { return path === p || path.indexOf(p + "/") === 0; });
     var link = document.querySelector('link[rel="manifest"]');

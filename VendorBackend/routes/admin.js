@@ -18,7 +18,8 @@ const {
   sendAdminMessage,
   notifyDisputeParties,
   resolveDispute,
-} = require("../controllers/adminController")
+} = require("../controllers/adminController");
+const {listPrivacyRequests, updatePrivacyRequest, exportData, anonymiseBuyer} = require("../controllers/privacyController")
 const { getInsights } = require("../controllers/insightsController");
 
 // only failed passkey attempts count against the limit
@@ -50,5 +51,9 @@ router.post("/disputes/:conversationId/message", sendAdminMessage)
 router.post("/disputes/:conversationId/notify", notifyDisputeParties)
 router.post("/disputes/:conversationId/resolve", resolveDispute)
 router.get("/insights", getInsights);
+router.get("/privacy-requests", listPrivacyRequests)
+router.put("/privacy-requests/:id", updatePrivacyRequest)
+router.post("/privacy/export", exportData)
+router.post("/privacy/anonymise-buyer", anonymiseBuyer)
 
 module.exports = router

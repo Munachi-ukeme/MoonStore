@@ -2,12 +2,16 @@ const Seller = require("../models/Seller");
 const ExitSurvey = require("../models/ExitSurvey");
 const bcrypt = require("bcryptjs");
 const Conversation = require("../models/Conversation");
-const { sendBankChangedEmail } = require("../utils/mailer")
 const { EXIT_REASONS } = require("../utils/exitReasons");
-const { createPayoutAccount, resolveBankAccount } = require("../utils/escrowpay");
+const crypto = require("crypto");
+const { resolveBankAccount } = require("../utils/escrowpay");
+const { isSameAccount, encryptValue } = require("../utils/bankDetails");
+const { getBankChangeBlock } = require("../utils/bankChangeRules");
+const { sendBankChangeConfirmEmail } = require("../utils/bankChangeMail");
+const BankChangeRequest = require("../models/BankChangeRequest");
 
 // fields the browser must never receive
-const SAFE_SELECT = "-password -resetPasswordToken -resetPasswordExpires -escrowPayMerchantRef -payoutAccountId -buyerEmails";
+const SAFE_SELECT = "-password -resetPasswordToken -resetPasswordExpires -escrowPayMerchantRef -payoutAccountId -buyerEmails -bankDetails.accountNumberHash";
 
 // CHANGE PASSWORD
 // PUT /api/seller/change-password
@@ -186,9 +190,11 @@ const updateDeliveryOptions = async (req, res) => {
 
 
 
-const BANK_CHANGE_WAIT_HOURS = 24;
+const CONFIRM_LINK_MINUTES = 60;
 
-// change the payout account of an already verified seller
+// STEP 1 of changing the payout account of an already verified seller: password and checks.
+// Nothing changes yet. The seller gets an email and the change happens when they confirm it
+// (see bankChangeController)
 const changeBankAccount = async (req, res) => {
   try {
     const { password, accountNumber, bankCode, bankName } = req.body;
@@ -207,7 +213,8 @@ const changeBankAccount = async (req, res) => {
 
     const cleanBankCode = bankCode.trim();
 
-    const seller = await Seller.findById(req.seller._id);
+    // the fingerprint is hidden by default, so it is asked for here to compare accounts
+    const seller = await Seller.findById(req.seller._id).select("+bankDetails.accountNumberHash");
 
     if (!seller) {
       return res.status(404).json({ message: "Seller not found" });
@@ -228,39 +235,19 @@ const changeBankAccount = async (req, res) => {
       return res.status(400).json({ message: "Please verify your account from the dashboard first." });
     }
 
-    if (
-      seller.bankDetails &&
-      seller.bankDetails.accountNumber === accountNumber &&
-      seller.bankDetails.bankCode === cleanBankCode
-    ) {
+    if (isSameAccount(seller.bankDetails, cleanBankCode, accountNumber)) {
       return res.status(400).json({ message: "This is already your payout account." });
     }
 
-    // one change a day: slows down anyone who gets into an account
-    if (
-      seller.bankChangedAt &&
-      Date.now() - seller.bankChangedAt.getTime() < BANK_CHANGE_WAIT_HOURS * 60 * 60 * 1000
-    ) {
-      return res.status(429).json({
-        message: "You changed your bank account recently. Please try again tomorrow.",
-      });
+    const block = await getBankChangeBlock(seller);
+    if (block) {
+      return res.status(block.status).json({ message: block.message });
     }
 
-    // money that is paid but not settled yet must not move to a new account mid-way
-    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const moneyInFlight = await Conversation.exists({
-      sellerId: seller._id,
-      $or: [
-        { escrowStatus: { $in: ["held", "disputed"] } },
-        { releaseRetryPending: true },
-        { releasedAt: { $gte: dayAgo } },
-      ],
-    });
-
-    if (moneyInFlight) {
-      return res.status(400).json({
-        message: "You have orders that are paid but not settled yet. You can change your bank account once they are settled.",
-      });
+    // a new email cannot be asked for every few seconds
+    const justAsked = await BankChangeRequest.exists({ sellerId: seller._id, createdAt: { $gt: new Date(Date.now() - 60 * 1000) } });
+    if (justAsked) {
+      return res.status(429).json({ message: "We just sent you a confirmation email. Please wait a minute before asking again." });
     }
 
     const resolved = await resolveBankAccount({ bankCode: cleanBankCode, accountNumber });
@@ -272,59 +259,31 @@ const changeBankAccount = async (req, res) => {
       });
     }
 
-    const payoutResult = await createPayoutAccount({
-      ownerType: "party",
-      ownerId: seller.escrowPayMerchantRef,
-      bankCode: cleanBankCode,
-      accountNumber,
-      isDefault: true,
-    });
-    const payoutData = payoutResult.data && payoutResult.data.data;
-    const failCode = payoutResult.data && payoutResult.data.detail && payoutResult.data.detail.code;
-
-    if (payoutResult.status === 409) {
-      return res.status(409).json({
-        message: "This bank account is already linked to another MoonStore store. Use a different account or contact MoonStore support.",
-      });
-    }
-
-    if (payoutResult.status === 422 && failCode === "account_name_mismatch") {
-      return res.status(422).json({
-        message: "The account name does not match the name on your NIN. Use a bank account in your own name.",
-      });
-    }
-
-    if (
-      !payoutResult.ok ||
-      !payoutData ||
-      !payoutData.id ||
-      payoutData.status !== "verified" ||
-      payoutData.payout_eligible !== true
-    ) {
-      console.error("Change bank failed:", payoutResult.status, failCode || "");
-      return res.status(500).json({
-        message: "We couldn't set up this bank account right now. Please try again shortly.",
-      });
-    }
-
     const cleanBankName = typeof bankName === "string" ? bankName.slice(0, 80) : "";
 
-    seller.bankDetails = {
-      accountNumber,
+    // only one change can wait at a time. The newest one replaces the older one
+    const token = crypto.randomBytes(32).toString("hex");
+    await BankChangeRequest.deleteMany({ sellerId: seller._id });
+    await BankChangeRequest.create({
+      sellerId: seller._id,
+      tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
+      encryptedAccountNumber: encryptValue(accountNumber),
       bankCode: cleanBankCode,
       bankName: cleanBankName,
       accountName: resolvedData.account_name,
-    };
-    seller.payoutAccountId = payoutData.id;
-    seller.bankChangedAt = new Date();
-    await seller.save();
+      expiresAt: new Date(Date.now() + CONFIRM_LINK_MINUTES * 60 * 1000),
+    });
 
-    // the seller is told, in case it was not them
-    sendBankChangedEmail(seller.email, seller.businessName, cleanBankName, accountNumber.slice(-4));
+    // the token sits after the # so it is never sent to a server or kept in a log
+    const link = `${process.env.FRONTEND_URL}/confirm-bank-change#token=${token}`;
+    const sent = await sendBankChangeConfirmEmail(seller.email, seller.businessName, cleanBankName, accountNumber.slice(-4), link);
 
-    const updated = await Seller.findById(seller._id).select(SAFE_SELECT);
+    if (!sent) {
+      await BankChangeRequest.deleteMany({ sellerId: seller._id });
+      return res.status(500).json({ message: "We couldn't send the confirmation email. Please try again shortly." });
+    }
 
-    res.json({ message: "Your payout account is updated.", seller: updated });
+    res.json({ message: "We sent a confirmation email to your address. Your payout account changes when you confirm it. The link works for 1 hour." });
   } catch (err) {
     console.error("Bank account error:", err.message);
     res.status(500).json({ message: "Something went wrong. Please try again." });

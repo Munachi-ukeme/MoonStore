@@ -8,17 +8,18 @@ import {
     IoStarOutline,
     IoLogOutOutline,
     IoStatsChartOutline,
+    IoShieldCheckmarkOutline,
 } from "react-icons/io5";
 import { adminLogout } from "../api/api";
 import styles from "./AdminSidebar.module.css";
 
 const LINKS = [
     { to: "/admin/revenue", label: "Revenue", Icon: IoCashOutline },
-    { to: "/admin/insights", label: "Insights", Icon: IoCashOutline },
-
+    { to: "/admin/insights", label: "Insights", Icon: IoStatsChartOutline },
     { to: "/admin/sellers", label: "Sellers", Icon: IoStorefrontOutline },
     { to: "/admin/disputes", label: "Disputes", Icon: IoWarningOutline },
     { to: "/admin/reports", label: "Reports", Icon: IoFlagOutline },
+    { to: "/admin/privacy", label: "Privacy", Icon: IoShieldCheckmarkOutline },
     { to: "/admin/exitsurveys", label: "Exit Surveys", Icon: IoDocumentTextOutline },
     { to: "/admin/reviews", label: "Reviews", Icon: IoStarOutline },
 ];

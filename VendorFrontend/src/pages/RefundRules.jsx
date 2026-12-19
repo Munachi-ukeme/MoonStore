@@ -21,7 +21,7 @@ const SECTIONS = [
     {
         "t": "3. Confirming delivery",
         "p": [
-            "When the seller ships, you get an email and an SMS. Your 4-digit parcel code appears in your chat.",
+            "When the seller ships, you get an email and a app notification. Your 4-digit parcel code appears in your chat.",
             "Only after the parcel is in your hands, type the code in the chat to confirm delivery. Never give the code to anyone before you are holding your parcel.",
             "If you do nothing, the order is released to the seller automatically once the delivery time plus 24 hours has passed. You get a reminder before this happens, and you can raise a problem any time before then."
         ]
@@ -89,7 +89,6 @@ const SECTIONS = [
 const RefundRules = () => {
     return (
         <div className={styles.page}>
-            <Link to="/" className={styles.back}>← Back to MoonStore</Link>
             <h1 className={styles.title}>Refund &amp; Dispute Rules</h1>
             <p className={styles.updated}>Last updated 17 December 2026</p>
 

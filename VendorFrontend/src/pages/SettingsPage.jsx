@@ -1,11 +1,12 @@
 import StoreSettings from "../sellerComponent/StoreSettings";
-import ChangePassword from "../sellerComponent/ChangePassword";
+import MyDataCard from "./MyDataCard";
 import styles from "./SettingsPage.module.css";
 
 function SettingsPage() {
     return(
         <div className={styles.container}>
             <StoreSettings />
+            <MyDataCard />
         </div>
     );
 }

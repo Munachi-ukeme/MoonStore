@@ -270,9 +270,7 @@ const ProductPage = () => {
                 <button className={styles.retryBtn} onClick={loadData}>
                     Try again
                 </button>
-                <button className={styles.backBtnAlt} onClick={() => navigate(`/${slug}`)}>
-                    ← Back to store
-                </button>
+                
             </div>
         );
     }
@@ -290,10 +288,6 @@ const ProductPage = () => {
             <Navbar store={store} compact />
 
             <div className={styles.main}>
-                <button className={styles.backLink} onClick={() => navigate(`/${slug}`)}>
-                    ← Back to store
-                </button>
-
                 <div className={styles.layout}>
                     {product.images && product.images.length > 0 ? (
                         <div className={styles.imageCard}>

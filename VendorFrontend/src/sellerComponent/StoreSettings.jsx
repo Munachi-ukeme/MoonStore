@@ -340,12 +340,11 @@ const StoreSettings = () => {
             return;
         }
 
-        updateSeller(data.seller);
         setBankPassword("");
         setAccountNumber("");
         setBankCode("");
         setBankName("");
-        showPopup("Saved", "Your payout account is updated. We also sent you an email about it.", "back");
+        showPopup("Check your email", data.message, "back");
     };
 
     const closeDeletePopup = () => {
@@ -500,12 +499,16 @@ const StoreSettings = () => {
 
     const renderBank = () => (
         <div className={styles.form}>
-            {seller?.bankDetails?.accountNumber ? (
+            {seller?.bankDetails?.accountNumberLast4 ? (
                 <p className={styles.hint}>
-                    Current account: {seller.bankDetails.bankName || "Bank"} ending in {seller.bankDetails.accountNumber.slice(-4)}
+                    Current account: {seller.bankDetails.bankName || "Bank"} ending in {seller.bankDetails.accountNumberLast4}
                     {seller.bankDetails.accountName ? ` (${seller.bankDetails.accountName})` : ""}
                 </p>
             ) : null}
+
+            <p className={styles.hint}>
+                For your safety, we only keep the last 4 digits of your account number. Your full number is sent to EscrowPay to pay you, and we cannot see it again.
+            </p>
 
             <p className={styles.hint}>
                 Double-check the new account. Your sales money will be sent there, and MoonStore cannot recover money sent to the wrong account. Use an account in your own name, exactly as it appears on your NIN.

@@ -29,6 +29,7 @@ import AcceptableUsePage from "./pages/AcceptableUsePage";
 import BuyerConfirmPage from "./pages/BuyerConfirmPage";
 import AdminLoginPage from "./adminComponent/AdminLoginPage";
 import AdminProtectedRoute from "./AdminProtectedRoute";
+import PrivacyRequestPage from "./pages/PrivacyRequestPage";
 import AdminSellersPage from "./adminComponent/AdminSellersPage";
 import AdminLayout from "./adminComponent/AdminLayout";
 import AdminReportsPage from "./adminComponent/AdminReportsPage";
@@ -40,13 +41,15 @@ import AdminReviewsPage from "./adminComponent/AdminReviewsPage";
 import AdminDisputeDetailPage from "./adminComponent/AdminDisputeDetailPage";
 import { MaintenanceOverlay } from "./sellerComponent/MaintenanceOverlay";
 import { checkSystemStatus } from "./api/api";
+import BankChangeConfirmPage from "./pages/BankChangeConfirmPage";
 import { saveInstallPrompt } from "./utils/installPrompt";
+import AdminPrivacyPage from "./adminComponent/AdminPrivacyPage";
 
 // Sellers and buyers install two different apps. The page tells the browser which one it offers.
 // These paths belong to the seller app; every other page belongs to the buyer app
 const SELLER_PATHS = [
   "/dashboard", "/login", "/register", "/forgot-password", "/reset-password", "/admin",
-  "/aboutus", "/privacypolicy", "/termsofservice", "/acceptableusepolicy", "/refundrules",
+  "/aboutus", "/privacypolicy", "/termsofservice", "/acceptableusepolicy", "/privacy-request", "/confirm-bank-change", "/refundrules",
 ];
 
 const isSellerPath = (path) => path === "/" || SELLER_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
@@ -136,6 +139,8 @@ const MainRoutes = () => {
       <Route path="/acceptableusepolicy" element={<ErrorBoundary><AcceptableUsePage /></ErrorBoundary>} />
       <Route path="/refundrules" element={<ErrorBoundary><RefundRules /></ErrorBoundary>} />
       <Route path="/admin/login" element={<ErrorBoundary><AdminLoginPage /></ErrorBoundary>} />
+      <Route path="/confirm-bank-change" element={<ErrorBoundary><BankChangeConfirmPage /></ErrorBoundary>} />
+      <Route path="/privacy-request" element={<ErrorBoundary><PrivacyRequestPage /></ErrorBoundary>} />
 
 
 
@@ -215,6 +220,14 @@ const MainRoutes = () => {
         </AdminProtectedRoute>
       }/>
 
+      <Route path="/admin/privacy" element={
+  <AdminProtectedRoute>
+    <AdminLayout>
+      <AdminPrivacyPage />
+    </AdminLayout>
+  </AdminProtectedRoute>
+} />
+
       <Route path="/admin/insights" element={
         <AdminProtectedRoute>
           <AdminLayout>
@@ -260,6 +273,7 @@ const MainRoutes = () => {
       <Route path="/:slug/chat/:conversationId" element={<ErrorBoundary><BuyerChatPage /></ErrorBoundary>} />
       <Route path="/:slug/:productSlug" element={<ErrorBoundary><ProductPage /></ErrorBoundary>} />
       <Route path="/:slug" element={<ErrorBoundary><StorePage /></ErrorBoundary>} />
+      
     </Routes>
   );
 };

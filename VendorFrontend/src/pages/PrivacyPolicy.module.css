@@ -67,3 +67,8 @@
     display: block;
     font-weight: 600;
 }
+
+.inlineLink {
+  color: var(--brand);
+  font-weight: 600;
+}

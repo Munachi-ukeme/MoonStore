@@ -260,7 +260,7 @@ const AdminDisputeDetailPage = () => {
         <div className={styles.page}>
             <div className={styles.topBar}>
                 <Link to="/admin/disputes" className={styles.backLink}>
-                    ← All disputes
+                    All disputes
                 </Link>
 
                 <span className={resolved ? styles.statusDone : styles.statusOpen}>{resolved ? "Resolved" : "Open"}</span>

@@ -19,7 +19,7 @@ const steps = [
     {
         number: "04",
         title: "Receive paid orders",
-        text: "When a buyer pays, you receive an email and SMS notification telling you to prepare and ship the order.",
+        text: "When a buyer pays, you receive an email and app notification telling you to prepare and ship the order.",
     },
     {
         number: "05",

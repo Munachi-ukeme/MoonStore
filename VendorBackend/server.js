@@ -92,6 +92,8 @@ app.use("/api/webhooks", webhookRoutes);
 app.use("/api/verification", verificationRoutes);
 app.use("/api/push", require("./routes/push.routes"));
 app.use("/api/buyer-code", require("./routes/buyerCode.routes"));
+app.use("/api/privacy", require("./routes/privacy.routes"));
+app.use("/api/bank-change", require("./routes/bankChange.routes"));
 app.use("/", sitemapRoute);
 
 // Test route

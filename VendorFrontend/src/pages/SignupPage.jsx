@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -317,6 +316,18 @@ const SignupPage = () => {
                     </div>
 
                     {error ? <p className={styles.error}>{error}</p> : null}
+
+                    <p className={styles.agreeText}>
+                        By continuing you agree to our{" "}
+                        <button className={styles.linkBtn} type="button" onClick={() => navigate("/termsofservice")}>
+                            Terms of Service
+                        </button>{" "}
+                        and{" "}
+                        <button className={styles.linkBtn} type="button" onClick={() => navigate("/privacypolicy")}>
+                            Privacy Policy
+                        </button>
+                        .
+                    </p>
 
                     <button className={styles.primaryBtn} type="submit" disabled={loading}>
                         {loading ? "Sending email..." : "Continue"}

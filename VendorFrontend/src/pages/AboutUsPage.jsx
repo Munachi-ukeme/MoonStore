@@ -7,14 +7,6 @@ function AboutUsPage() {
 
     return (
         <div className={styles.container}>
-            <button
-                className={styles.backBtn}
-                onClick={() => navigate("/dashboard")}
-                aria-label="Go back"
-            >
-                ←
-            </button>
-
             <div className={styles.content}>
                 <h1 className={styles.title}>About MoonStore</h1>
 

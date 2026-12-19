@@ -350,7 +350,7 @@ const SellerChatThreadPage = () => {
 
         closeShipModal();
         await refreshThread();
-        showPopup("Marked as shipped", "The buyer has been told by SMS and email. Now wait for them to confirm delivery.");
+        showPopup("Marked as shipped", "The buyer has been told by app notification and email. Now wait for them to confirm delivery.");
     };
 
     // ── dispute ──

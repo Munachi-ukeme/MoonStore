@@ -7,13 +7,7 @@ function AcceptableUsePage() {
 
     return (
         <div className={styles.container}>
-            <button
-                className={styles.backBtn}
-                onClick={() => navigate(-1)}
-            >
-                ← Back
-            </button>
-
+            
             <div className={styles.content}>
                 <h1 className={styles.title}>Acceptable Use Policy</h1>
                 <p className={styles.updated}>

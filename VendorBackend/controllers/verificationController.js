@@ -3,6 +3,7 @@ const { describeOnboardingError } = require("../utils/escrowErrors");
 const { sendAdminAlertEmail } = require("../utils/mailer");
 const Seller = require("../models/Seller");
 const Product = require("../models/Product");
+const { buildBankDetails } = require("../utils/bankDetails");
 const {
   MIN_PRODUCTS_TO_VERIFY,
   MAX_VERIFY_ATTEMPTS_PER_DAY,
@@ -16,7 +17,14 @@ const sellerPayload = (seller) => ({
   email: seller.email,
   slug: seller.slug,
   isActive: seller.isActive,
-  bankDetails: seller.bankDetails,
+  // the full account number and the fingerprint are never sent to the browser
+  bankDetails: seller.bankDetails
+    ? {
+        accountName: seller.bankDetails.accountName,
+        bankName: seller.bankDetails.bankName,
+        accountNumberLast4: seller.bankDetails.accountNumberLast4,
+      }
+    : null,
   subaccountVerified: seller.subaccountVerified,
   onboardingStatus: seller.onboardingStatus,
   deliveryOptions: seller.deliveryOptions,
@@ -195,12 +203,12 @@ const startVerification = async (req, res) => {
       await seller.save();
     }
 
-    seller.bankDetails = {
+    seller.bankDetails = buildBankDetails({
       accountNumber: bankDetails.accountNumber,
       bankCode,
       bankName: typeof bankDetails.bankName === "string" ? bankDetails.bankName.slice(0, 80) : "",
       accountName: resolvedData.account_name,
-    };
+    });
     await seller.save();
 
     const payoutResult = await createPayoutAccount({

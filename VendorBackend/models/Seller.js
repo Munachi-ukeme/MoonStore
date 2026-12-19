@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose")
 
 const deliveryOptionSchema = new mongoose.Schema(
@@ -96,9 +95,16 @@ const sellerSchema = new mongoose.Schema(
                 type: String,
                 default: "",
             },
-            accountNumber: {
+            // the full account number is never saved: only the last 4 digits,
+            // and a fingerprint used to tell "same account" from "different account"
+            accountNumberLast4: {
                 type: String,
                 default: "",
+            },
+            accountNumberHash: {
+                type: String,
+                default: "",
+                select: false, // never sent to the browser unless asked for on purpose
             },
             bankName: {
                 type: String,

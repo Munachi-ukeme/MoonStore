@@ -897,6 +897,9 @@ const BuyerChatPage = () => {
                 <Link to="/refundrules" className={styles.rulesLink}>
                     How refunds and disputes work
                 </Link>
+                <Link to="/privacypolicy" className={styles.rulesLink}>
+                    How we use your data
+                </Link>
 
                 <details className={styles.transferBox} open={!hostedUrl}>
                     <summary className={styles.transferSummary}>See the EscrowPay account details to transfer to</summary>
@@ -1349,6 +1352,9 @@ const BuyerChatPage = () => {
                     <p className={styles.noteText}>{FUNDS_WORDING_SHORT}</p>
                     <Link to="/refundrules" className={styles.rulesLink}>
                         How refunds and disputes work
+                    </Link>
+                    <Link to="/privacypolicy" className={styles.rulesLink}>
+                        How we use your data
                     </Link>
                     <a
                         href="https://wa.me/2349126664419"

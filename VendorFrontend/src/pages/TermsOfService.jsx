@@ -7,9 +7,6 @@ function TermsOfServicePage() {
 
     return (
         <div className={styles.container}>
-            <button className={styles.backBtn} onClick={() => navigate("/dashboard")}>
-                ←
-            </button>
 
             <div className={styles.content}>
                 <h1 className={styles.title}>Terms of Service</h1>

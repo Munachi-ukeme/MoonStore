@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import styles from "./PrivacyPolicy.module.css";
 
 const PrivacyPolicy = () => {
@@ -14,14 +14,6 @@ const PrivacyPolicy = () => {
 
     return (
         <div className={styles.container}>
-            <button
-                className={styles.backBtn}
-                onClick={handleBack}
-                type="button"
-                aria-label="Go back"
-            >
-                ←
-            </button>
 
             <div className={styles.content}>
                 <h1 className={styles.title}>Privacy Policy</h1>
@@ -87,6 +79,14 @@ const PrivacyPolicy = () => {
                         number, business address, bank account details
                         for receiving payouts, and delivery options
                         configured for their store.
+                    </p>
+
+                    <p className={styles.sectionText}>
+                        We store only the last 4 digits of a Seller's
+                        payout account number, the bank name and the
+                        account name, plus a scrambled code that lets us
+                        check it is the same account. The full number
+                        is held by EscrowPay for payouts.
                     </p>
 
                     <p className={styles.sectionText}>
@@ -157,10 +157,27 @@ const PrivacyPolicy = () => {
                         order chats. Images sent in chat are
                         compressed. We also collect session
                         information and basic analytics, such as
-                        store visits, product clicks, and sales
-                        performance. This helps us operate MoonStore
-                        and gives Sellers information about how
-                        their stores are performing.
+                        store visits, product clicks, where a visit
+                        came from, and sales performance. These are
+                        linked to a random session code, not to your
+                        name. This helps us operate MoonStore and
+                        gives Sellers information about how their
+                        stores are performing.
+                    </p>
+
+                    <p className={styles.sectionText}>
+                        <strong>Notifications.</strong> If you turn on
+                        app notifications, your browser gives us an
+                        anonymous notification address for your phone
+                        or browser. We use it only to tell you about
+                        your orders, payments and disputes.
+                    </p>
+
+                    <p className={styles.sectionText}>
+                        <strong>Your email.</strong> If you save your
+                        email while shopping, we keep it with your
+                        orders and with the store you were visiting.
+                        Sellers cannot see it through MoonStore.
                     </p>
                 </div>
 
@@ -203,7 +220,9 @@ const PrivacyPolicy = () => {
                         security, prevent misuse, investigate
                         reported activity, and improve MoonStore.
                         We do not sell your personal information
-                        to third parties.
+                        to third parties. We do not use your email
+                        or phone number for marketing, and we do not
+                        let Sellers send marketing through MoonStore.
                     </p>
                 </div>
 
@@ -375,9 +394,18 @@ const PrivacyPolicy = () => {
                     </p>
 
                     <p className={styles.sectionText}>
-                        <strong>Termii:</strong> Used to send
-                        SMS notifications, including delivery
-                        PINs and relevant order or dispute updates.
+                        <strong>Google, Apple and Mozilla:</strong> If you
+                        turn on app notifications, your browser or phone
+                        uses their notification services to deliver them.
+                        They receive an anonymous notification address and
+                        the message. Our notifications never contain names,
+                        amounts or addresses.
+                    </p>
+
+                    <p className={styles.sectionText}>
+                        <strong>Google Fonts:</strong> Our pages load the
+                        Inter font from Google, so your device address is
+                        shared with Google when a page loads.
                     </p>
                 </div>
 
@@ -419,6 +447,25 @@ const PrivacyPolicy = () => {
                         or is needed to handle an ongoing
                         order, payment, or dispute.
                     </p>
+
+                    <p className={styles.sectionText}>
+                        When a Buyer asks us to delete their
+                        data, we remove their name, email, phone
+                        number, delivery address and chat
+                        messages from their orders. We keep the
+                        payment, order and dispute records
+                        without those personal details, where
+                        the law or an unfinished order requires
+                        it. We cannot do this while money is
+                        still held for an order or a dispute is
+                        open.
+                    </p>
+
+                    <p className={styles.sectionText}>
+                        We keep your privacy requests, and a
+                        note of what we did, so we can show that
+                        we answered them.
+                    </p>
                 </div>
 
                 <div className={styles.section}>
@@ -427,10 +474,27 @@ const PrivacyPolicy = () => {
                     </h2>
 
                     <p className={styles.sectionText}>
-                        You can contact us to ask about the
-                        personal information we hold about you
-                        and request that inaccurate information
-                        be corrected.
+                        You can ask us what personal information
+                        we hold about you, who it was shared with,
+                        and ask for it to be corrected or deleted.
+                        Use our{" "}
+                        <Link className={styles.inlineLink} to="/privacy-request">
+                            privacy request form
+                        </Link>
+                        . We reply to every request.
+                    </p>
+
+                    <p className={styles.sectionText}>
+                        Sellers can also download a copy of their
+                        data from their dashboard.
+                    </p>
+
+                    <p className={styles.sectionText}>
+                        You can ask us to stop sending you
+                        messages. If you are not satisfied with
+                        how we handled your personal data, you
+                        can complain to the Nigeria Data
+                        Protection Commission.
                     </p>
 
                     <p className={styles.sectionText}>

@@ -1158,21 +1158,6 @@ export const refreshPaymentDetails = async (conversationId, sessionId) => {
 };
 
 
-export const getWeeklyReport = async (week) => {
-  try {
-    const res = await fetchWithTimeout(`${BASE_URL}/analytics/weekly-report?week=${week === "last" ? "last" : "this"}`, {
-      headers: getAuthHeaders(),
-    });
-    const json = await res.json().catch(() => null);
-
-    if (!json) return { error: "The server did not answer properly. Please try again in a moment." };
-    if (!res.ok) return { error: json.error || json.message || "Could not load your weekly report" };
-    return json;
-  } catch (err) {
-    return { error: err.message || "Could not load your weekly report" };
-  }
-};
-
 export const setWeeklyReportEmail = async (on) => {
   try {
     const res = await fetchWithTimeout(`${BASE_URL}/analytics/weekly-report/email`, {
@@ -1273,5 +1258,107 @@ export const verifyBuyerLoginCode = async (email, code, sessionId) => {
     return await readPushAnswer(res, "That code is wrong or has expired.");
   } catch (err) {
     return { error: err.message || "Could not check the code" };
+  }
+};
+
+// anyone: ask what data MoonStore holds
+export const submitPrivacyRequest = async (data) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/privacy/request`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not send your request." };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not send your request. Please try again." };
+  }
+};
+
+// seller: download my own data
+export const getMyData = async () => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/privacy/my-data`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not load your data." };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not load your data. Please try again." };
+  }
+};
+
+export const getPrivacyRequestsAdmin = async () => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/admin/privacy-requests`, {
+      headers: getAdminHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not load requests." };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not load requests." };
+  }
+};
+
+export const updatePrivacyRequestAdmin = async (id, status, note) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/admin/privacy-requests/${id}`, {
+      method: "PUT",
+      headers: getAdminHeaders(),
+      body: JSON.stringify({ status, note }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not update the request." };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not update the request." };
+  }
+};
+
+export const exportPersonDataAdmin = async (type, email) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/admin/privacy/export`, {
+      method: "POST",
+      headers: getAdminHeaders(),
+      body: JSON.stringify({ type, email }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not export the data." };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not export the data." };
+  }
+};
+
+export const anonymiseBuyerAdmin = async (email) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/admin/privacy/anonymise-buyer`, {
+      method: "POST",
+      headers: getAdminHeaders(),
+      body: JSON.stringify({ email }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not remove the buyer's details." };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not remove the buyer's details." };
+  }
+};
+
+
+export const confirmBankChange = async (token) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/bank-change/confirm`, {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { error: json.message || "Could not confirm the change." };
+    return json;
+  } catch (err) {
+    return { error: err.message || "Could not confirm the change. Please try again." };
   }
 };
