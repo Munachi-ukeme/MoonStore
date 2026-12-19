@@ -44,7 +44,6 @@ import { MaintenanceOverlay } from "./sellerComponent/MaintenanceOverlay";
 import { checkSystemStatus } from "./api/api";
 import BankChangeConfirmPage from "./pages/BankChangeConfirmPage";
 import { saveInstallPrompt } from "./utils/installPrompt";
-import AdminPrivacyPage from "./adminComponent/AdminPrivacyPage";
 
 // Sellers and buyers install two different apps. The page tells the browser which one it offers.
 // These paths belong to the seller app; every other page belongs to the buyer app
