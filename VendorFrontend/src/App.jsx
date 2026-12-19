@@ -36,6 +36,7 @@ import AdminReportsPage from "./adminComponent/AdminReportsPage";
 import AdminRevenuePage from "./adminComponent/AdminRevenuePage";
 import AdminInsightsPage from "./adminComponent/AdminInsightsPage";
 import AdminExitSurveysPage from "./adminComponent/AdminExitSurveysPage";
+ import AdminPrivacyPage from "./adminComponent/AdminPrivacyPage";
 import AdminDisputesPage from "./adminComponent/AdminDisputesPage";
 import AdminReviewsPage from "./adminComponent/AdminReviewsPage";
 import AdminDisputeDetailPage from "./adminComponent/AdminDisputeDetailPage";
@@ -140,6 +141,7 @@ const MainRoutes = () => {
       <Route path="/refundrules" element={<ErrorBoundary><RefundRules /></ErrorBoundary>} />
       <Route path="/admin/login" element={<ErrorBoundary><AdminLoginPage /></ErrorBoundary>} />
       <Route path="/confirm-bank-change" element={<ErrorBoundary><BankChangeConfirmPage /></ErrorBoundary>} />
+
       <Route path="/privacy-request" element={<ErrorBoundary><PrivacyRequestPage /></ErrorBoundary>} />
 
 
