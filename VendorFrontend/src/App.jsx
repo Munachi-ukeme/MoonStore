@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
@@ -42,9 +42,28 @@ import { MaintenanceOverlay } from "./sellerComponent/MaintenanceOverlay";
 import { checkSystemStatus } from "./api/api";
 import { saveInstallPrompt } from "./utils/installPrompt";
 
+// Sellers and buyers install two different apps. The page tells the browser which one it offers.
+// These paths belong to the seller app; every other page belongs to the buyer app
+const SELLER_PATHS = [
+  "/dashboard", "/login", "/register", "/forgot-password", "/reset-password", "/admin",
+  "/aboutus", "/privacypolicy", "/termsofservice", "/acceptableusepolicy", "/refundrules",
+];
+
+const isSellerPath = (path) => path === "/" || SELLER_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+
 const MainRoutes = () => {
   const [isMaintenance, setIsMaintenance] = useState(false);
   const [loading, setLoading] = useState(true);
+  const location = useLocation();
+
+  // keeps the right app on offer when the visitor moves between pages without a reload
+  useEffect(() => {
+    const link = document.querySelector('link[rel="manifest"]');
+    if (!link) return;
+
+    if (!link.dataset.sellerHref) link.dataset.sellerHref = link.getAttribute("href");
+    link.setAttribute("href", isSellerPath(location.pathname) ? link.dataset.sellerHref : "/buyer.webmanifest");
+  }, [location.pathname]);
 
   // Determine if the current route is allowed during maintenance
   const currentPath = window.location.pathname;

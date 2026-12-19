@@ -3,6 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { IoArrowBack, IoBagHandleOutline } from "react-icons/io5";
 import { getBuyerConversations } from "../api/api";
 import { getSavedEmail } from "../utils/session";
+import BuyerLogin from "./BuyerLogin";
+import BuyerInstall from "./BuyerInstall";
+import PushPrompt from "../pages/PushPrompt";
 import styles from "./BuyerDashboard.module.css";
 
 // what the buyer sees for each stage of an order
@@ -31,21 +34,20 @@ const formatDate = (value) => {
     return new Date(value).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
 };
 
+// orders that are finished do not need notifications any more
+const FINISHED_STAGES = ["released", "refunded", "expired"];
+
 const BuyerDashboard = () => {
     const navigate = useNavigate();
+    const [email, setEmail] = useState(getSavedEmail());
     const [conversations, setConversations] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        const email = getSavedEmail();
-
-        // no saved email means the buyer has nothing to show here, so send them to the homepage
-        if (!email) {
-            navigate("/");
-            return;
-        }
+        // not logged in yet: the login card is shown instead
+        if (!email) return;
 
         const loadConversations = async () => {
             setLoading(true);
@@ -73,7 +75,25 @@ const BuyerDashboard = () => {
         };
 
         loadConversations();
-    }, [navigate, attempt]);
+    }, [email, attempt]);
+
+    const handleLoggedIn = () => {
+        setEmail(getSavedEmail());
+        setAttempt((n) => n + 1);
+    };
+
+    // forgets this buyer on this phone
+    const handleLogout = () => {
+        localStorage.removeItem("moonstore_buyer_email");
+        localStorage.removeItem("moonstore_session_ids");
+        localStorage.removeItem("moonstore_session_id");
+        setConversations([]);
+        setEmail(null);
+    };
+
+    const activeOrders = conversations
+        .filter((conv) => !FINISHED_STAGES.includes(conv.orderStage))
+        .map((conv) => ({ conversationId: conv._id, sessionId: conv.buyerSessionId }));
 
     const renderBadge = (stage) => {
         const badge = STAGE_BADGES[stage] || { label: "New", tone: "purple" };
@@ -156,7 +176,24 @@ const BuyerDashboard = () => {
                 </div>
             </header>
 
-            <main className={styles.content}>{renderContent()}</main>
+            <main className={styles.content}>
+                {email ? (
+                    <>
+                        <div className={styles.extras}>
+                            <PushPrompt role="buyer" orders={activeOrders} />
+                            <BuyerInstall />
+                        </div>
+
+                        {renderContent()}
+
+                        <button className={styles.logoutBtn} onClick={handleLogout}>
+                            Log out of this phone
+                        </button>
+                    </>
+                ) : (
+                    <BuyerLogin onDone={handleLoggedIn} />
+                )}
+            </main>
         </div>
     );
 };

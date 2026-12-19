@@ -12,10 +12,20 @@ const buyerLoginTokenSchema = new mongoose.Schema(
             required: true,
             unique: true,
         },
+        // "login" and "confirm" are emailed links. "code" is a 6-digit code typed into the app
         purpose: {
             type: String,
-            enum: ["login", "confirm"],
+            enum: ["login", "confirm", "code"],
             required: true,
+        },
+        // only for "code": the scrambled code and how many wrong tries were made
+        codeHash: {
+            type: String,
+            default: null,
+        },
+        attempts: {
+            type: Number,
+            default: 0,
         },
         sessionId: {
             type: String,

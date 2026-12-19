@@ -12,6 +12,7 @@ const Topbar = () => {
     const navigate = useNavigate();
     const [menuOpen, setMenuOpen] = useState(false);
 
+    // logging out keeps this phone's alerts on, so the seller never misses an order
     const handleLogout = () => {
         logout();
         navigate("/login", { replace: true });

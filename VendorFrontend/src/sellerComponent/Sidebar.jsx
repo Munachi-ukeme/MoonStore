@@ -1,8 +1,6 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { IoLogOutOutline, IoChatbubbleEllipsesOutline } from "react-icons/io5";
 import { useAuth } from "../context/AuthContext";
-import { removeSellerPush } from "../api/api";
-import { getCurrentEndpoint } from "../utils/push";
 import { NAV_ITEMS, FEEDBACK_LINK } from "./navItems";
 import StoreAvatar from "./StoreAvatar";
 import styles from "./Sidebar.module.css";
@@ -13,11 +11,8 @@ const Sidebar = () => {
     const navigate = useNavigate();
     const { pathname } = useLocation();
 
-    const handleLogout = async () => {
-        // this phone stops getting the seller's alerts before the login is cleared
-        const endpoint = await getCurrentEndpoint();
-        if (endpoint) await removeSellerPush(endpoint);
-
+    // logging out keeps this phone's alerts on, so the seller never misses an order
+    const handleLogout = () => {
         logout();
         navigate("/login", { replace: true });
     };

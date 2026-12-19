@@ -1267,7 +1267,7 @@ const BuyerChatPage = () => {
             </div>
 
             <div className={styles.content}>
-                <PushPrompt role="buyer" conversationId={conversationId} sessionId={sessionId} />
+                <PushPrompt role="buyer" orders={[{ conversationId, sessionId }]} />
 
                 <div className={styles.card}>
                     <div className={styles.orderTop}>

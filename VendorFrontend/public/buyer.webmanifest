@@ -1,0 +1,16 @@
+{
+  "id": "/my-orders",
+  "name": "MoonStore Orders",
+  "short_name": "MoonStore",
+  "description": "Track your MoonStore orders, get shipping updates and confirm delivery.",
+  "start_url": "/my-orders",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#6d28d9",
+  "background_color": "#ffffff",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

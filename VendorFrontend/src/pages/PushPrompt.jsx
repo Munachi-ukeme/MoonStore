@@ -14,15 +14,19 @@ const TEXT = {
     },
 };
 
-// one card for sellers and buyers. role is "seller" or "buyer". Buyers also pass conversationId and sessionId.
+// one card for sellers and buyers. role is "seller" or "buyer".
+// Buyers also pass orders: a list of { conversationId, sessionId } for the orders to follow.
 // It shows nothing once notifications are on
-const PushPrompt = ({ role, conversationId, sessionId }) => {
+const PushPrompt = ({ role, orders }) => {
+    const orderList = Array.isArray(orders) ? orders : [];
+    const ordersKey = orderList.map((order) => order.conversationId).join(",");
+
     const [status, setStatus] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
 
     const save = (subscription) =>
-        role === "seller" ? saveSellerPush(subscription) : saveBuyerPush(conversationId, sessionId, subscription);
+        role === "seller" ? saveSellerPush(subscription) : saveBuyerPush(orderList, subscription);
 
     useEffect(() => {
         const current = getPushStatus();
@@ -30,18 +34,24 @@ const PushPrompt = ({ role, conversationId, sessionId }) => {
 
         if (current !== "granted") return;
 
-        // already allowed: quietly refresh the saved copy once per visit, so it never goes stale
-        const flag = `push-synced-${role}-${conversationId || ""}`;
-        try {
-            if (window.sessionStorage.getItem(flag)) return;
-            window.sessionStorage.setItem(flag, "1");
-        } catch (err) {
-            // storage may be blocked: carry on anyway
+        // a buyer with no orders has nothing to follow yet
+        if (role === "buyer" && !ordersKey) return;
+
+        // already allowed: quietly save this phone again, so it follows the logged-in seller and new orders.
+        // A buyer does it once per visit for the same orders
+        if (role === "buyer") {
+            const flag = `push-synced-${ordersKey}`;
+            try {
+                if (window.sessionStorage.getItem(flag)) return;
+                window.sessionStorage.setItem(flag, "1");
+            } catch (err) {
+                // storage may be blocked: carry on anyway
+            }
         }
 
         enablePush(save);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [role, conversationId]);
+    }, [role, ordersKey]);
 
     const handleTurnOn = async () => {
         setBusy(true);
@@ -56,6 +66,7 @@ const PushPrompt = ({ role, conversationId, sessionId }) => {
     };
 
     if (!status || status === "granted") return null;
+    if (role === "buyer" && !ordersKey) return null;
 
     const words = TEXT[role] || TEXT.seller;
 

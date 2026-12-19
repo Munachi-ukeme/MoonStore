@@ -1190,6 +1190,22 @@ export const setWeeklyReportEmail = async (on) => {
   }
 };
 
+export const removeSellerPush = async (endpoint) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/push/seller/unsubscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+      body: JSON.stringify({ endpoint }),
+    });
+    return await readPushAnswer(res, "Could not turn off notifications");
+  } catch (err) {
+    return { error: err.message || "Could not turn off notifications" };
+  }
+};
+
+
+// Add these five to src/api/api.js (BASE_URL, getAuthHeaders and fetchWithTimeout already exist there)
+
 const readPushAnswer = async (res, fallback) => {
   const json = await res.json().catch(() => null);
 
@@ -1220,28 +1236,42 @@ export const saveSellerPush = async (subscription) => {
   }
 };
 
-export const removeSellerPush = async (endpoint) => {
+export const saveBuyerPush = async (orders, subscription) => {
   try {
-    const res = await fetchWithTimeout(`${BASE_URL}/push/seller/unsubscribe`, {
+    const res = await fetchWithTimeout(`${BASE_URL}/push/buyer/subscribe`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-      body: JSON.stringify({ endpoint }),
-    });
-    return await readPushAnswer(res, "Could not turn off notifications");
-  } catch (err) {
-    return { error: err.message || "Could not turn off notifications" };
-  }
-};
-
-export const saveBuyerPush = async (conversationId, sessionId, subscription) => {
-  try {
-    const res = await fetchWithTimeout(`${BASE_URL}/push/buyer/${conversationId}/subscribe`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-session-id": sessionId },
-      body: JSON.stringify({ subscription }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subscription, orders: orders.slice(0, 30) }),
     });
     return await readPushAnswer(res, "Could not turn on notifications");
   } catch (err) {
     return { error: err.message || "Could not turn on notifications" };
+  }
+};
+
+// the buyer app asks for a 6 digit code by email, then types it in
+export const requestBuyerLoginCode = async (email) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/buyer-code/request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    return await readPushAnswer(res, "Could not send the code");
+  } catch (err) {
+    return { error: err.message || "Could not send the code" };
+  }
+};
+
+export const verifyBuyerLoginCode = async (email, code, sessionId) => {
+  try {
+    const res = await fetchWithTimeout(`${BASE_URL}/buyer-code/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, code, sessionId }),
+    });
+    return await readPushAnswer(res, "That code is wrong or has expired.");
+  } catch (err) {
+    return { error: err.message || "Could not check the code" };
   }
 };

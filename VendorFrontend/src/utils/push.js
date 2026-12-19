@@ -1,14 +1,7 @@
 import { getPushPublicKey } from "../api/api";
+import { isInstalled, isIphone } from "./installApp";
 
 const WAIT_MS = 8000;
-
-// true when MoonStore is opened from the phone's home screen (installed)
-const isInstalled = () =>
-    window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-
-const isIphone = () =>
-    /iphone|ipad|ipod/i.test(window.navigator.userAgent) ||
-    (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
 
 // where this phone stands:
 // "granted" (on), "ask" (can be turned on), "denied" (blocked in settings),
@@ -66,17 +59,5 @@ export const enablePush = async (saveFn) => {
         return { ok: true };
     } catch (err) {
         return { error: "Could not turn on notifications. Please try again." };
-    }
-};
-
-// used when a seller logs out, so the next person on this phone does not get their alerts
-export const getCurrentEndpoint = async () => {
-    try {
-        if (!("serviceWorker" in navigator)) return "";
-        const registration = await navigator.serviceWorker.getRegistration();
-        const subscription = registration ? await registration.pushManager.getSubscription() : null;
-        return subscription ? subscription.endpoint : "";
-    } catch (err) {
-        return "";
     }
 };

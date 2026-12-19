@@ -3,9 +3,12 @@ const Conversation = require("../models/Conversation");
 const { isAllowedEndpoint } = require("../utils/push");
 
 const MAX_SELLER_DEVICES = 10;
-const MAX_BUYER_DEVICES = 5;
+const MAX_SELLERS_PER_PHONE = 5;
+const MAX_ORDERS_PER_REQUEST = 30;
+const MAX_ORDERS_PER_PHONE = 100;
+const OBJECT_ID = /^[a-f0-9]{24}$/;
 
-// reads the subscription the browser sends and returns only the three fields we keep
+// reads the subscription the browser sends and returns only the fields we keep
 const readSubscription = (body) => {
     const sub = body && body.subscription;
     if (!sub || !isAllowedEndpoint(sub.endpoint)) return null;
@@ -15,15 +18,6 @@ const readSubscription = (body) => {
     if (keys.p256dh.length > 200 || keys.auth.length > 100) return null;
 
     return { endpoint: sub.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
-};
-
-// removes the oldest devices so one account can never fill the database
-const trimDevices = async (filter, max) => {
-    const count = await PushSubscription.countDocuments(filter);
-    if (count < max) return;
-
-    const oldest = await PushSubscription.find(filter).sort({ createdAt: 1 }).limit(count - max + 1).select("_id");
-    await PushSubscription.deleteMany({ _id: { $in: oldest.map((row) => row._id) } });
 };
 
 // GET /api/push/public-key
@@ -36,18 +30,39 @@ const getPublicKey = (req, res) => {
 };
 
 // POST /api/push/seller/subscribe
+// the phone is added to this seller. Other sellers on the same phone keep their alerts too,
+// and logging out never removes the phone
 const subscribeSeller = async (req, res) => {
     try {
         const sub = readSubscription(req.body);
         if (!sub) return res.status(400).json({ error: "That notification setup is not valid" });
 
-        const existing = await PushSubscription.findOne({ endpoint: sub.endpoint }).select("_id");
-        if (!existing) await trimDevices({ role: "seller", sellerId: req.seller._id }, MAX_SELLER_DEVICES);
+        const sellerId = req.seller._id;
+        const known = await PushSubscription.exists({ endpoint: sub.endpoint, sellerIds: sellerId });
 
-        // one phone belongs to one seller: logging in as someone else on it moves the phone to them
-        await PushSubscription.findOneAndUpdate(
+        // one account can never fill the database with phones: the oldest ones are dropped first
+        if (!known) {
+            const count = await PushSubscription.countDocuments({ sellerIds: sellerId });
+            if (count >= MAX_SELLER_DEVICES) {
+                const oldest = await PushSubscription.find({ sellerIds: sellerId })
+                    .sort({ createdAt: 1 })
+                    .limit(count - MAX_SELLER_DEVICES + 1)
+                    .select("_id");
+                const oldIds = oldest.map((row) => row._id);
+
+                await PushSubscription.updateMany({ _id: { $in: oldIds } }, { $pull: { sellerIds: sellerId } });
+                await PushSubscription.deleteMany({ _id: { $in: oldIds }, sellerIds: { $size: 0 }, conversationIds: { $size: 0 } });
+            }
+        }
+
+        // the seller goes to the end of the phone's list, which keeps the newest few when the list is full
+        await PushSubscription.updateOne({ endpoint: sub.endpoint }, { $pull: { sellerIds: sellerId } });
+        await PushSubscription.updateOne(
             { endpoint: sub.endpoint },
-            { $set: { role: "seller", sellerId: req.seller._id, conversationId: null, keys: sub.keys, createdAt: new Date() } },
+            {
+                $set: { keys: sub.keys, createdAt: new Date() },
+                $push: { sellerIds: { $each: [sellerId], $slice: -MAX_SELLERS_PER_PHONE } },
+            },
             { upsert: true }
         );
 
@@ -58,43 +73,52 @@ const subscribeSeller = async (req, res) => {
     }
 };
 
-// POST /api/push/seller/unsubscribe
-const unsubscribeSeller = async (req, res) => {
-    try {
-        const endpoint = req.body && req.body.endpoint;
-        if (typeof endpoint !== "string") return res.status(400).json({ error: "Missing notification setup" });
-
-        await PushSubscription.deleteOne({ endpoint, sellerId: req.seller._id });
-        res.json({ removed: true });
-    } catch (err) {
-        console.error("unsubscribeSeller error:", err.message);
-        res.status(500).json({ error: "Could not turn off notifications" });
-    }
-};
-
-// POST /api/push/buyer/:conversationId/subscribe
-// the buyer proves it is their order with the same session id the chat uses
+// POST /api/push/buyer/subscribe
+// body: { subscription, orders: [{ conversationId, sessionId }] }
+// each order is proven with the same session id the chat uses
 const subscribeBuyer = async (req, res) => {
     try {
-        const { conversationId } = req.params;
-        const sessionId = req.headers["x-session-id"];
-
         const sub = readSubscription(req.body);
         if (!sub) return res.status(400).json({ error: "That notification setup is not valid" });
 
-        const conversation = await Conversation.findById(conversationId).select("buyerSessionId");
-        if (!conversation || typeof sessionId !== "string" || conversation.buyerSessionId !== sessionId) {
-            return res.status(403).json({ error: "Access denied" });
+        const orders = req.body.orders;
+        if (!Array.isArray(orders) || orders.length === 0 || orders.length > MAX_ORDERS_PER_REQUEST) {
+            return res.status(400).json({ error: "Choose the orders to follow" });
         }
 
-        const existing = await PushSubscription.findOne({ endpoint: sub.endpoint }).select("_id");
-        if (!existing) await trimDevices({ role: "buyer", conversationId: conversation._id }, MAX_BUYER_DEVICES);
+        const sessionByOrder = {};
+        orders.forEach((order) => {
+            if (
+                order &&
+                typeof order.conversationId === "string" &&
+                OBJECT_ID.test(order.conversationId) &&
+                typeof order.sessionId === "string" &&
+                order.sessionId.length <= 100
+            ) {
+                sessionByOrder[order.conversationId] = order.sessionId;
+            }
+        });
 
-        await PushSubscription.findOneAndUpdate(
-            { endpoint: sub.endpoint },
-            { $set: { role: "buyer", conversationId: conversation._id, sellerId: null, keys: sub.keys, createdAt: new Date() } },
-            { upsert: true }
-        );
+        const ids = Object.keys(sessionByOrder);
+        if (ids.length === 0) return res.status(400).json({ error: "Choose the orders to follow" });
+
+        const found = await Conversation.find({ _id: { $in: ids } }).select("buyerSessionId");
+        const allowed = found
+            .filter((conversation) => sessionByOrder[String(conversation._id)] === conversation.buyerSessionId)
+            .map((conversation) => String(conversation._id));
+
+        if (allowed.length === 0) return res.status(403).json({ error: "Access denied" });
+
+        let doc = await PushSubscription.findOne({ endpoint: sub.endpoint });
+        if (!doc) doc = new PushSubscription({ endpoint: sub.endpoint, keys: sub.keys });
+
+        doc.keys = sub.keys;
+        doc.createdAt = new Date();
+
+        const merged = Array.from(new Set([...doc.conversationIds.map(String), ...allowed])).slice(-MAX_ORDERS_PER_PHONE);
+        doc.conversationIds = merged;
+
+        await doc.save();
 
         res.json({ saved: true });
     } catch (err) {
@@ -103,4 +127,4 @@ const subscribeBuyer = async (req, res) => {
     }
 };
 
-module.exports = { getPublicKey, subscribeSeller, unsubscribeSeller, subscribeBuyer };
+module.exports = { getPublicKey, subscribeSeller, subscribeBuyer };

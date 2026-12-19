@@ -161,6 +161,19 @@
 
   <body>
     <div id="root"></div>
+    <script>
+  (function () {
+    var seller = ["/dashboard", "/login", "/register", "/forgot-password", "/reset-password", "/admin", "/aboutus", "/privacypolicy", "/termsofservice", "/acceptableusepolicy", "/refundrules"];
+    var path = location.pathname;
+    var isSeller = path === "/" || seller.some(function (p) { return path === p || path.indexOf(p + "/") === 0; });
+    var link = document.querySelector('link[rel="manifest"]');
+    if (link && !isSeller) {
+      link.setAttribute("href", "/buyer.webmanifest");
+    }
+  })();
+</script>
+
+
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -64,7 +64,7 @@ const send = async (subscriptions, { title, body, url, tag }) => {
 const pushToSeller = async (sellerId, message) => {
     try {
         if (!sellerId) return;
-        const subs = await PushSubscription.find({ role: "seller", sellerId });
+        const subs = await PushSubscription.find({ sellerIds: sellerId });
         await send(subs, message);
     } catch (err) {
         console.error("pushToSeller failed:", err.message);
@@ -74,11 +74,22 @@ const pushToSeller = async (sellerId, message) => {
 const pushToBuyer = async (conversationId, message) => {
     try {
         if (!conversationId) return;
-        const subs = await PushSubscription.find({ role: "buyer", conversationId });
+        const subs = await PushSubscription.find({ conversationIds: conversationId });
         await send(subs, message);
     } catch (err) {
         console.error("pushToBuyer failed:", err.message);
     }
 };
 
-module.exports = { pushToSeller, pushToBuyer, isAllowedEndpoint };
+// used when a store is deleted: its phones stop getting its alerts (never throws)
+const forgetSeller = async (sellerId) => {
+    try {
+        if (!sellerId) return;
+        await PushSubscription.updateMany({ sellerIds: sellerId }, { $pull: { sellerIds: sellerId } });
+        await PushSubscription.deleteMany({ sellerIds: { $size: 0 }, conversationIds: { $size: 0 } });
+    } catch (err) {
+        console.error("forgetSeller failed:", err.message);
+    }
+};
+
+module.exports = { pushToSeller, pushToBuyer, forgetSeller, isAllowedEndpoint };

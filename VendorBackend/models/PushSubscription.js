@@ -1,16 +1,17 @@
 const mongoose = require("mongoose");
 
-// one row per phone or browser that agreed to get notifications
-// a seller's row belongs to the seller; a buyer's row belongs to one order, because buyers have no account
+// one row per phone or browser that agreed to get notifications.
+// One phone can belong to several sellers (a shared shop phone), to buyer orders, or both
 const pushSubscriptionSchema = new mongoose.Schema({
-    role: { type: String, enum: ["seller", "buyer"], required: true },
-    sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null, index: true },
-    conversationId: { type: mongoose.Schema.Types.ObjectId, ref: "Conversation", default: null, index: true },
     endpoint: { type: String, required: true, unique: true },
     keys: {
         p256dh: { type: String, required: true },
         auth: { type: String, required: true },
     },
+    // every seller who has logged in on this phone. Logging out does not remove them
+    sellerIds: { type: [mongoose.Schema.Types.ObjectId], default: [], index: true },
+    // the buyer orders this phone follows (buyers have no account, so it is per order)
+    conversationIds: { type: [mongoose.Schema.Types.ObjectId], default: [], index: true },
     // refreshed every time the app re-saves it; a phone that goes quiet for 180 days is forgotten
     createdAt: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 180 },
 });

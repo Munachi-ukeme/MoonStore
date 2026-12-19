@@ -7,6 +7,7 @@ import SalesChart from "./SalesChart";
 import PeriodPicker, { PERIODS } from "./PeriodPicker";
 import WeeklyEmailToggle from "./WeeklyEmailToggle";
 import PushPrompt from "./PushPrompt";
+import { getInstallState, runInstall } from "../utils/installApp";
 import VerifyModal from "./VerifyModal";
 import styles from "./DashboardPage.module.css";
 
@@ -36,12 +37,28 @@ const DashboardPage = () => {
     const [setupTick, setSetupTick] = useState(0);
     const [showVerify, setShowVerify] = useState(false);
 
+    // the "install the app" step
+    const [installState, setInstallState] = useState(getInstallState());
+
     // the welcome popup shows only right after signup
     useEffect(() => {
         if (location.state?.justSignedUp) {
             setShowWelcomePopup(true);
         }
     }, [location.state]);
+
+    // keeps the install step up to date when the browser offers the install, or the app gets installed
+    useEffect(() => {
+        const refresh = () => setTimeout(() => setInstallState(getInstallState()), 0);
+
+        window.addEventListener("beforeinstallprompt", refresh);
+        window.addEventListener("appinstalled", refresh);
+
+        return () => {
+            window.removeEventListener("beforeinstallprompt", refresh);
+            window.removeEventListener("appinstalled", refresh);
+        };
+    }, []);
 
     // loads again whenever the period changes. A slow old answer can never replace a newer one
     useEffect(() => {
@@ -109,6 +126,11 @@ const DashboardPage = () => {
         setPeriod("custom");
     };
 
+    const handleInstall = async () => {
+        const accepted = await runInstall();
+        setInstallState(accepted ? "installed" : getInstallState());
+    };
+
     const handleGoToSettings = () => {
         setShowWelcomePopup(false);
         navigate("/dashboard/settings");
@@ -139,6 +161,10 @@ const DashboardPage = () => {
     const productCount = setup ? setup.productCount : 0;
     const enoughProducts = productCount >= minProducts;
 
+    // the install step is left out where the browser cannot install the app
+    const showInstall = installState !== "none";
+    const productStepNo = showInstall ? 3 : 2;
+
     const statusClass = isInactive
         ? styles.inactiveStatus
         : isVerified
@@ -160,8 +186,9 @@ const DashboardPage = () => {
                             ✕
                         </button>
                         <h2 className={styles.popupTitle}>Welcome to MoonStore, {seller?.businessName}!</h2>
-                        <p className={styles.popupText}>Your account is ready. Here is how to open your store to buyers:</p>
+                        <p className={styles.popupText}>Your account is ready. Here is how to get your store open to buyers:</p>
                         <ol className={styles.popupSteps}>
+                            <li>Install the MoonStore app on your phone and turn on notifications, so you hear the moment a buyer pays.</li>
                             <li>Open Settings and finish your store: logo, tagline, banner and delivery locations.</li>
                             <li>Add at least 5 products with clear photos, clean titles and the right price. You can create categories as you add them.</li>
                             <li>Verify your identity and bank account from this page. Your store opens to buyers right after.</li>
@@ -215,9 +242,42 @@ const DashboardPage = () => {
                             </div>
                         </li>
 
+                        {showInstall ? (
+                            <li className={styles.setupStep}>
+                                <span
+                                    className={
+                                        installState === "installed" ? `${styles.stepMark} ${styles.stepMarkDone}` : styles.stepMark
+                                    }
+                                >
+                                    {installState === "installed" ? "✓" : "2"}
+                                </span>
+                                <div className={styles.stepBody}>
+                                    <p className={styles.stepTitle}>Install the MoonStore app</p>
+
+                                    {installState === "prompt" ? (
+                                        <>
+                                            <p className={styles.cardText}>
+                                                Hear the moment a buyer pays, straight on your phone.
+                                            </p>
+                                            <button className={styles.stepBtn} onClick={handleInstall}>
+                                                Install app
+                                            </button>
+                                        </>
+                                    ) : installState === "iphone" ? (
+                                        <p className={styles.cardText}>
+                                            Tap the Share button in Safari, choose Add to Home Screen, then open MoonStore from your
+                                            Home Screen and log in again. iPhone only allows notifications from there.
+                                        </p>
+                                    ) : (
+                                        <p className={styles.cardText}>Installed. Open MoonStore from your home screen.</p>
+                                    )}
+                                </div>
+                            </li>
+                        ) : null}
+
                         <li className={styles.setupStep}>
                             <span className={enoughProducts ? `${styles.stepMark} ${styles.stepMarkDone}` : styles.stepMark}>
-                                {enoughProducts ? "✓" : "2"}
+                                {enoughProducts ? "✓" : productStepNo}
                             </span>
                             <div className={styles.stepBody}>
                                 <p className={styles.stepTitle}>
@@ -240,7 +300,7 @@ const DashboardPage = () => {
                         </li>
 
                         <li className={styles.setupStep}>
-                            <span className={styles.stepMark}>3</span>
+                            <span className={styles.stepMark}>{productStepNo + 1}</span>
                             <div className={styles.stepBody}>
                                 <p className={styles.stepTitle}>Verify your identity and bank</p>
                                 <button
